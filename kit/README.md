@@ -1,7 +1,7 @@
 # Kit: generalized files for the collaboration framework
 
 These are project-independent versions of the working pieces first built in the origin pipeline repo. They are the **kit source**,
-not yet the package described in `../2026-10-28_collab_framework_design.md` (sections 4.1 and 4.1a). Copy-in layout, stdlib-only Python
+not yet the package described in `../docs/DESIGN.md` (sections 4.1 and 4.1a). Copy-in layout, stdlib-only Python
 3.11+ (for `tomllib`), no dependencies except `jq` for the Claude Stop hook.
 
 ## Contents and where each file goes in an adopting project

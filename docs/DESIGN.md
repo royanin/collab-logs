@@ -159,12 +159,53 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes; th
 | Kit only; demos generated from recipes kept inside `kit/` | **Rejected:** couples teaching material to the installable product and puts answer keys in what people install |
 
 **Build order (each step leaves the repo consistent):**
-0. `git init`; a first commit that moves the existing files into zones (`docs/`, `kit/`) with a README per zone; `.gitignore`; no new behavior.
+0. **Done 2026-12-01.** `git init` (branch `main`), then two commits: the existing files imported as they were, then moved into zones
+   (`docs/DESIGN.md`, `docs/usage_ledger_design.md`, `kit/`, empty `demos/`) with a README per zone, a root README and `.gitignore`; no new
+   behavior; the 23 kit tests still pass. Review decisions are in 4.1b.
 1. Write the guardrails first (Z1 stub, Z2, Z3, Z4, Z5, Z7 skeleton) so they exist before content does.
 2. Dogfood: install the kit into the repo's own root by the copy script; first task doc, LOG rows, ledger run.
 3. `make_demo` with manifest, determinism test and `--kit`; empty recipe skeletons for A and B.
 4. Demo A, then demo B, each with its answer key and `check_demo`.
 5. Z6 extractability dry run as the gate to calling v0.1.
+
+### 4.1b Step 0 review: decisions
+
+State after step 0: a git repo on `main` with two commits (import as-is, then reorganize). `docs/DESIGN.md` is this document (renamed
+from `2026-10-28_collab_framework_design.md`), `docs/usage_ledger_design.md` has a one-line banner saying it predates the extraction,
+`kit/` is unchanged apart from its README link, `demos/` holds only a README, and `plan/` does not exist yet (step 2).
+Each question lists the options. **My default** is what step 0 already did, or what I would do next; all of it is cheap to change
+now and costs more once the ledger starts.
+
+**Q1. Folder and project name.** Decide before step 2: the ledger scopes by launch directory and Claude Code keys its project
+folder (transcripts, memory) to the path, so a rename after sessions have started splits that history.
+| Option | Pros | Cons |
+|---|---|---|
+| a. Keep `collab_agent_human` | No change; nothing to relaunch | Awkward as a repo or package name; renaming later splits ledger scope and transcript history |
+| b. Rename now to `collab-kit` (the working name used in this doc) | Matches the doc and the future package; free right now (no ledger yet) | Moves the folder in use; sessions must be relaunched from the new path |
+| c. Choose a different name now | Avoids a second rename | Needs a naming decision before step 2 |
+Default: b or c, whichever you prefer, before step 2.
+
+**Q2. Commit identity.** Step 0's commits are local and unpushed, so they can be rewritten.
+| Option | Pros | Cons |
+|---|---|---|
+| a. Repo-local business-address identity, as in the origin repo (**used in step 0**) | Same name in ledger filenames across your projects (`<month>_<id>.csv`) | A business address on a repo that may become public |
+| b. Global identity (`Anindya Roy`, the university address) | Personal attribution; no repo-local config | Ledger files become `<month>_Anindya-Roy.csv`, different from the origin project's |
+| c. A project-specific identity | Clean separation if the repo is shared | A third identity to maintain |
+
+**Q3. Names of the two docs.** I renamed them to `docs/DESIGN.md` and `docs/usage_ledger_design.md`.
+| Option | Pros | Cons |
+|---|---|---|
+| a. Keep undated names (**done**) | Stable links; matches the layout in 4.1; git history keeps the dates | The 2026-10-28 date is no longer visible in the file name |
+| b. Keep the dated names | Shows age at a glance | Links change when the doc is revised; contradicts "DESIGN.md, kept current" in 4.1 |
+| c. `DESIGN.md` plus dated snapshots in `docs/history/` | Stable name and visible history | More files to keep in sync; git already holds the history |
+
+**Q4. How strict is guardrail Z3** (a commit touching more than one of `kit/`, `demos/`, `docs/`)?
+| Option | Pros | Cons |
+|---|---|---|
+| a. Warn only | Never blocks legitimate cross-zone changes | Easy to ignore, so splits get messier over time |
+| b. Block | Keeps history cleanly splittable | Annoying when a change really spans zones; needs an override |
+| c. Warn now, block when `enforce = true` (same pattern as `log.enforce`) | Soft start, hard later, one familiar switch | Two modes to document |
+Default: c. (Which extraction tool to use, `git subtree split` or `filter-repo`, is deferred until we split.)
 
 ### 4.2 What an adopting project gets
 
@@ -528,7 +569,7 @@ decisions and dead ends are not recoverable from git.
 | `plan/LOG.md` conventions block | `templates/LOG.md`, `templates/PROTOCOL.md` | same | the origin project incidents removed |
 | `plan/review/2026-10-26_first_live_incremental_run.md` | `examples/task_doc_example.md` | the worked example | Rewritten with invented content; plan-first sections |
 | `.gitignore` negations for `plan/usage` | `templates/gitignore.snippet` | same | Check-ignore step still to add to `init` |
-| `plan/review/2026-10-28_usage_ledger.md` | `2026-10-28_usage_ledger.md` (repo root) | `docs/` | Not yet merged into this doc |
+| `plan/review/2026-10-28_usage_ledger.md` | `docs/usage_ledger_design.md` | merged into this doc | Banner added; content not yet merged |
 
 ## 13. Phases
 

@@ -1,5 +1,8 @@
 # Usage ledger, task journal, AGENTS.md — 2026-10-28
 
+> Note (2026-12-01): written in the origin repo before the kit was extracted, so paths such as `tools/` and `plan/usage/`
+> refer to that repo. The generalized code is in `kit/tools/`. To be merged into `DESIGN.md` (sections 6.1 to 6.5).
+
 Task: `2026-10-28-usage-ledger-and-agents-md`. Owner asked for token/API-call/model/user visibility per logged task, across Claude Code and
 Codex, with a shared documentation schema.
 
