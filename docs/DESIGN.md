@@ -610,7 +610,7 @@ Who does each step: **T** = tool (deterministic, no tokens), **A** = agent (Clau
 **11.3a One-shot approvals.** Instead of asking at each step, step 1 ends by producing one numbered **approval list** and the person
 answers once ("approve all", or "approve 1-6, skip 4"). Every item names exactly what it covers:
 1. the touch-point diffs (11.2), each shown as a diff;
-2. outside folders or transcripts the backfill may read (11.4), with their paths;
+2. outside folders or transcripts the backfill may read (11.4), with their paths, including any the person names when asked for context sources (11.11);
 3. the hooks to chain or install;
 4. the backfill budget (estimated tokens, `--since` window), including a plain note that **diffs and transcript text are sent to the
    model provider**;
@@ -735,26 +735,71 @@ live only on one machine.
 | c. Plain git conflicts, resolved by hand | Nothing to build | Frequent conflicts at the file's end |
 **Decision: a** (2026-12-02): `merge=union` for `LOG.md` (and a lint that checks the date order); `.gitattributes` becomes a fifth touch point in 11.2.
 
-### 11.10 Thinking point (Q10, open): where sample material lives
+### 11.10 Sample material: where it lives (Q10, being decided 2026-12-02)
 
-**The problem.** Sample files (`kit/examples/`, `kit/templates/`, `demos/`) look like the real thing: a template `LOG.md`, an `AGENTS.md`, a
-worked task doc. In the rehearsal an agent that classifies documents or rebuilds history by path would take them for this project's records
-(finding F1). It bites hardest in a repo that ships the kit, like this one, but any project with sample docs can have it. Demo *runs* are already
-outside the repo (4.1a); the question is the rest.
+**The problem.** Sample files look like the real thing: a template `LOG.md`, an `AGENTS.md`, a worked task doc. In the rehearsal an agent that
+classifies documents or rebuilds history by path would take them for this project's records (finding F1). It bites hardest in a repo that ships the
+kit, like this one, but any project with sample docs can have it. Demo *runs* are already outside the repo (4.1a); the question is the rest.
 
-**Done now (mitigation, 2026-12-02):** `collab.toml` has `[inventory] ignore` (default `**/templates/**`, `**/examples/**`, `demos/**`); the kit block in
-`AGENTS.md`, `ADOPT.md` and `PROTOCOL.md` tell the agent never to read those paths to classify documents or rebuild history, and a file containing
-`{{ }}` placeholders is a sample. This relies on the agent following the instruction; nothing enforces it yet.
+**What is actually there today:** one example (`kit/examples/task_doc_example.md`), eleven templates the installer needs (`kit/templates/`), and an
+empty `demos/`. So the decision moves very little now and sets the rule for what is added later.
+
+**Done already (mitigation, 2026-12-02):** `collab.toml` `[inventory] ignore` (default `**/templates/**`, `**/examples/**`, `demos/**`) and the rule in the
+kit block, `ADOPT.md` and `PROTOCOL.md`: never read those paths to classify documents or rebuild history; a file with `{{ }}` placeholders is a sample.
+This depends on the agent obeying the instruction.
+
+**Two structural levers**
+1. *Examples:* a worked example is teaching material, not installable. It belongs with the demos, not in `kit/`.
+2. *Templates:* the installer needs them, so they stay in the kit, but a template named `LOG.md` is indistinguishable from a log. Naming them
+   `LOG.md.tmpl`, `agents_block.md.tmpl` and so on means a scan for `*.md` never sees them, and the installer renders them into `.md` files.
+   (The first layout in 4.1 already used `.tmpl`.)
 
 | Option | Pros | Cons |
 |---|---|---|
-| a. Keep the folders where they are; rely on the ignore list and instructions (**current**) | No restructure; simple | Only as reliable as the agent's compliance; a miss produces false history |
-| b. Move `kit/examples/` into `demos/`; keep `kit/templates/` (the installer needs them) | Kit holds only installable material; examples live with the demos | The worked task doc is the best teaching aid and gets one hop further from the kit docs; templates still look like records |
-| c. A separate repo for all sample material (examples, demo recipes, answer keys); the kit keeps only its templates | Complete physical separation: an agent adopting the kit repo cannot see samples; fits the rule that demos live outside; demos pin a kit version | Cross-repo versioning; slower iteration while the kit changes; kit tests need their own small fixtures |
-| d. A sibling folder on disk, not versioned | Separate | Not versioned, not shareable: **rejected** |
+| a. Keep as is; rely on the ignore list and instructions | No restructure | Only as reliable as the agent's compliance; a miss produces false history |
+| b. Move `kit/examples/` into `demos/`; rename templates to `*.tmpl`; keep the ignore list as a backstop (**my recommendation**) | Samples cannot be mistaken for records by file type or location; `kit/` holds only code, templates and tests; costs one move and a rename; `demos/` is already the unit we would split out later | The worked task doc sits one hop from the kit docs (link it); the installer must render `.tmpl` files |
+| c. b plus a separate repo for demos and examples now | Complete physical separation; demos pin a kit version | A second repo to maintain while only one file would move into it; premature |
+| d. Sample material in an unversioned sibling folder | Separate | Not versioned or shareable: **rejected** |
 
-**Lean:** a now; revisit after demos A and B exist. When the demos are built they must live outside this repo anyway, so c is likely, with
-`kit/examples/` moving there. Decide after the first demo, not before. **Open.**
+**Which rehearsal findings this resolves.** F1 (samples taken for records): resolved by b structurally, and by c completely. F5 (installed copy duplicates
+the kit source in a self-hosting repo): not affected; it needs guardrail Z5 either way. F15 (history before the first commit): not affected; see 11.11.
+
+**Status: Q10 open.** Needs a choice between a, b and c.
+
+### 11.11 Context sources: asking the person what to read about the past (Q11 and Q12, open)
+
+The repo alone cannot recover history before its first commit (F15). The person often knows where the past is written down, so the adoption should
+**ask**, once, in the approval list (11.3a):
+
+> "Is there anything that explains how this project got here? Folders with notes, plans or decisions; agent memory or session notes; saved
+> conversation exports; transcripts of sessions you ran elsewhere; another repo's log. Name any paths, or say none."
+
+Kinds of source worth offering, detected by name and date only (never by reading): documentation or notes folders; agent memory folders
+(for Claude Code, `~/.claude/projects/<project>/memory/`); conversation exports (the `/export` text files that sit in some repo roots); agent
+transcript folders for sessions launched in a different directory; another repository's log.
+
+**Rules for any context source** (extends 11.4): named explicitly by the person; read-only; each listed on the approval list with its path and a
+note that the content is sent to the model provider; output is `inferred:<source>` rows and draft task docs, never copied verbatim; a secrets scan runs before
+anything is committed; the person reviews every draft (step 6).
+
+**What a context source can and cannot build**
+- **LOG rows, task docs, the queue, and the project section of `AGENTS.md`:** yes, as drafts.
+- **The usage ledger:** only from agent transcripts, and only for counts. Notes and memory files carry no usage. Transcripts of sessions launched *outside* the
+  project are not counted by the scope rule (6.4), so including them is a separate decision, Q12.
+
+**Q11. How should the adoption ask for context sources?**
+| Option | Pros | Cons |
+|---|---|---|
+| a. A free-text line in the approval list: "name any paths" | Simplest; nothing to detect | The person may not remember what exists |
+| b. The agent lists detected candidates (by name and date) with check boxes, no free text | Prompts memory; fast to approve | Misses unusual locations; detection code to maintain |
+| c. Both: detected candidates, none pre-selected, plus a free-text line (**my recommendation**) | Best recall, and nothing is read without a choice | Slightly longer approval list |
+
+**Q12. May transcripts of sessions launched outside the project become ledger rows?** (This repo's design work happened in sessions launched from the origin folder.)
+| Option | Pros | Cons |
+|---|---|---|
+| a. Never: outside transcripts feed history drafts only, not usage | Keeps the scope rule absolute | The project's early cost and effort stay invisible |
+| b. Optional import, counts only, into a clearly separate file (`<month>_<user>_imported.csv`) with an `imported` flag, after the person confirms which sessions belong to this project (**my recommendation**) | Early usage becomes visible without mixing it with launched-here usage; the person's confirmation fixes the "one session spans several projects" problem | One more approval and a second file; per-session confirmation takes effort |
+| c. Treat them like any other session | No new code | A session that worked on other projects inflates this project's usage: the leak the scope rule exists to prevent |
 
 ## 12. Source material from the origin project and where it landed
 
