@@ -60,9 +60,9 @@ Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid
 1. **Date bucket depends on the machine's local time zone.** The replay matched on totals, not on the `date` column: the origin project's
    committed rows were bucketed in US Pacific time and the same calls re-bucket a day apart under IST. Teammates in
    different zones, or one person travelling, will produce shifting dates. Choose UTC dates, or keep local and accept it.
-2. **Not built yet** (design doc sections 6-11): private window and `forget`, `init`/`--adopt`/`upgrade`/`doctor`, the log
+2. **Not built yet** (design doc sections 6-11): private window and `forget`, `init`/`--adopt`/`upgrade` (`doctor` exists), the log
    lint (row length, pointers, task-doc state), the viewer, backfill and the example project. `PROTOCOL.md` section 6 marks privacy as planned.
 3. **Failures are visible (fixed 2026-12-02):** a hook that cannot run is logged to `.collab/hook_errors.log`, reported on the next session start, and found by `tools/doctor.py`; `check_log_row.py` exits 2 when it crashes, so a crash is never shown as an empty warning.
-3b. The Codex adapter relies on undocumented rollout fields; the contract tests in design section 8.4 do not exist yet.
-4. The Claude `Stop` hook needs `jq`.
-5. `task.py` takes the user from `git config user.name`; two people with the same name collide in the per-user CSV filename only by month, not by content (rows carry `os_user`), but the collision is untested.
+4. The Codex adapter relies on undocumented rollout fields; the contract tests in design section 8.4 do not exist yet.
+5. The Claude `Stop` hook needs `jq`.
+6. `task.py` takes the user from `git config user.name`; two people with the same name collide in the per-user CSV filename only by month, not by content (rows carry `os_user`), but the collision is untested.
