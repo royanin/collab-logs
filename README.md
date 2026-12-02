@@ -1,4 +1,4 @@
-# collab_agent_human
+# collab-kit
 
 A framework for several people and several coding agents (Claude Code, Codex, ...) to work in one repo with a shared,
 in-repo memory: a one-line-per-event log, a living doc per task, a work queue, and a usage ledger (API calls, tokens,

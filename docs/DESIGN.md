@@ -1,7 +1,7 @@
 # Design: a project-independent framework for multi-human, multi-agent collaboration
 
 Status: draft for owner review, 2026-10-28; revised 2026-12-01 (`seed/` renamed `kit/`, the repo adopts its own kit, demo
-candidates recorded in section 9). Working name `collab-kit` (placeholder).
+candidates recorded in section 9). Name: `collab-kit` for the folder and repo (chosen 2026-12-01); the Python package name is still open.
 Starting material: this doc plus the generalized files in `kit/` (extracted from the origin repo, see section 12). The new
 repo is developed **outside** the origin project; the origin project becomes an adopter and keeps working unchanged until it chooses to upgrade.
 
@@ -159,7 +159,7 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes; th
 | Kit only; demos generated from recipes kept inside `kit/` | **Rejected:** couples teaching material to the installable product and puts answer keys in what people install |
 
 **Build order (each step leaves the repo consistent):**
-0. **Done 2026-12-01.** `git init` (branch `main`), then two commits: the existing files imported as they were, then moved into zones
+0. **Done 2026-12-01.** `git init` (branch `main`), then two commits (rewritten to the global identity after Q2): the existing files imported as they were, then moved into zones
    (`docs/DESIGN.md`, `docs/usage_ledger_design.md`, `kit/`, empty `demos/`) with a README per zone, a root README and `.gitignore`; no new
    behavior; the 23 kit tests still pass. Review decisions are in 4.1b.
 1. Write the guardrails first (Z1 stub, Z2, Z3, Z4, Z5, Z7 skeleton) so they exist before content does.
@@ -168,13 +168,12 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes; th
 4. Demo A, then demo B, each with its answer key and `check_demo`.
 5. Z6 extractability dry run as the gate to calling v0.1.
 
-### 4.1b Step 0 review: decisions
+### 4.1b Step 0 review: decisions (resolved 2026-12-01)
 
 State after step 0: a git repo on `main` with two commits (import as-is, then reorganize). `docs/DESIGN.md` is this document (renamed
 from `2026-10-28_collab_framework_design.md`), `docs/usage_ledger_design.md` has a one-line banner saying it predates the extraction,
 `kit/` is unchanged apart from its README link, `demos/` holds only a README, and `plan/` does not exist yet (step 2).
-Each question lists the options. **My default** is what step 0 already did, or what I would do next; all of it is cheap to change
-now and costs more once the ledger starts.
+Each question lists the options. All four were answered on 2026-12-01; the **Decision** line under each records the outcome.
 
 **Q1. Folder and project name.** Decide before step 2: the ledger scopes by launch directory and Claude Code keys its project
 folder (transcripts, memory) to the path, so a rename after sessions have started splits that history.
@@ -183,7 +182,7 @@ folder (transcripts, memory) to the path, so a rename after sessions have starte
 | a. Keep `collab_agent_human` | No change; nothing to relaunch | Awkward as a repo or package name; renaming later splits ledger scope and transcript history |
 | b. Rename now to `collab-kit` (the working name used in this doc) | Matches the doc and the future package; free right now (no ledger yet) | Moves the folder in use; sessions must be relaunched from the new path |
 | c. Choose a different name now | Avoids a second rename | Needs a naming decision before step 2 |
-Default: b or c, whichever you prefer, before step 2.
+**Decision: b.** The folder is now `collab-kit` (renamed before any session ledger existed, so no history is split).
 
 **Q2. Commit identity.** Step 0's commits are local and unpushed, so they can be rewritten.
 | Option | Pros | Cons |
@@ -191,13 +190,16 @@ Default: b or c, whichever you prefer, before step 2.
 | a. Repo-local business-address identity, as in the origin repo (**used in step 0**) | Same name in ledger filenames across your projects (`<month>_<id>.csv`) | A business address on a repo that may become public |
 | b. Global identity (`Anindya Roy`, the university address) | Personal attribution; no repo-local config | Ledger files become `<month>_Anindya-Roy.csv`, different from the origin project's |
 | c. A project-specific identity | Clean separation if the repo is shared | A third identity to maintain |
+**Decision: b.** The repo-local identity setting was removed and the two commits were rewritten to the global identity (the commits were
+unpushed). Ledger files for this repo will be named after the global `user.name`.
 
 **Q3. Names of the two docs.** I renamed them to `docs/DESIGN.md` and `docs/usage_ledger_design.md`.
 | Option | Pros | Cons |
 |---|---|---|
-| a. Keep undated names (**done**) | Stable links; matches the layout in 4.1; git history keeps the dates | The 2026-10-28 date is no longer visible in the file name |
+| a. Keep undated names | Stable links; matches the layout in 4.1; git history keeps the dates | The 2026-10-28 date is no longer visible in the file name |
 | b. Keep the dated names | Shows age at a glance | Links change when the doc is revised; contradicts "DESIGN.md, kept current" in 4.1 |
 | c. `DESIGN.md` plus dated snapshots in `docs/history/` | Stable name and visible history | More files to keep in sync; git already holds the history |
+**Decision: a.**
 
 **Q4. How strict is guardrail Z3** (a commit touching more than one of `kit/`, `demos/`, `docs/`)?
 | Option | Pros | Cons |
@@ -205,7 +207,12 @@ Default: b or c, whichever you prefer, before step 2.
 | a. Warn only | Never blocks legitimate cross-zone changes | Easy to ignore, so splits get messier over time |
 | b. Block | Keeps history cleanly splittable | Annoying when a change really spans zones; needs an override |
 | c. Warn now, block when `enforce = true` (same pattern as `log.enforce`) | Soft start, hard later, one familiar switch | Two modes to document |
-Default: c. (Which extraction tool to use, `git subtree split` or `filter-repo`, is deferred until we split.)
+**What this guards against.** The plan lets us split the repo later by folder (`kit/` into its own repo, say). A split keeps each
+commit's changes to the chosen folder and drops the rest. A commit that changes both `kit/` and `demos/` would be cut in half: the
+kit side would lose the change that explained it, and its message would talk about files that are gone. Z3 notices a commit that
+touches more than one zone, so the habit is one change per zone per commit (for example, change a kit tool in one commit, then
+update the demo that uses it in the next). Records in `plan/` and doc edits may accompany any commit and are not counted.
+**Decision: c.** Z3 warns while `enforce = false` and blocks once it is switched on. (Which extraction tool to use, `git subtree split` or `filter-repo`, is deferred until we split.)
 
 ### 4.2 What an adopting project gets
 
@@ -591,4 +598,4 @@ decisions and dead ends are not recoverable from git.
 - **Naming, license, hosting** are undecided. So is whether task docs stay in `plan/review/` (the origin project today) or move to a `plan/tasks/` folder; the name "review" fits closed reviews better than living plans.
 - **Issues registry:** the origin project's `open_work_next.md` is a queue of rows (D3, E9...), which I have treated as the issues registry. If a separate registry with per-issue ids and states is wanted, it needs its own schema and lint.
 - **Who may see what:** per-user ledger files expose work patterns to anyone with repo access; the privacy section limits but does not remove this. Decide the default for team repos.
-- **Owner decisions needed:** (a) the second adopter after the origin project; (e) how strict Z3 is (warn or block) and whether `git subtree split` or `filter-repo` is the extraction tool; (b) the dataset for the demos (settled 2026-12-01: bundled, seeded, committed, no download); (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters.
+- **Owner decisions needed:** (a) the second adopter after the origin project; (e) whether `git subtree split` or `filter-repo` is the extraction tool (Z3 strictness settled: warn, then block by `enforce`); (b) the dataset for the demos (settled 2026-12-01: bundled, seeded, committed, no download); (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters.
