@@ -60,6 +60,7 @@ Both are read at session start, but only the growing records need tooling (linti
 | `.gitignore` rule `plan/**` hid the ledger files | `init` checks `git check-ignore` on every file the kit commits |
 | A bash `ls` glob failed when one pattern had no match, silently disabling the check | Use `compgen -G`/Python globbing; test the "no match" case |
 | Hooks defined mid-session did not load | `doctor` warns that `/hooks` or a restart is needed |
+| The rehearsal (2026-12-02): `python3` on the PATH was an older Python with no `tomllib`; the ledger step failed silently and the LOG check printed an empty warning | Built-in TOML fallback (Python 3.9+); hooks log failures and the next session reports them; a crashed check exits 2 and is never shown as an empty warning; `doctor` checks the interpreter the hooks will use |
 | The orchestrator silently used a 1970 watermark (whole corpus) | Project-specific; but shows why `doctor` and the runbook list traps explicitly |
 
 ## 4. Architecture
@@ -356,10 +357,22 @@ queue: D3                    # queue row(s) this task serves
   link, and a LOG pointer to a task doc that does not exist.
 - Small tasks may use a short task doc (Goal, Result); the framework should not make a one-line fix heavy.
 
-### 6.8 Doctor
-`collab doctor` verifies: hooks path set, settings valid JSON, files committed-not-ignored, adapters find their
-transcript roots, config parses, and prints the restart/`/hooks` caveat. It is the first thing anyone runs when
-something seems off, and the first thing the demo runs.
+### 6.8 Doctor and silent failures
+Built 2026-12-02 (`kit/tools/doctor.py`, after rehearsal findings F12 and F22). `doctor` checks: the `python3` the hooks will actually use
+(can it import the kit, which version, is it the same one running the check), config parses, `jq` present when Claude hooks exist,
+`.claude/settings.json` valid, `core.hooksPath` set and the pre-commit executable, the ledger path not ignored by git, earlier hook errors,
+agent transcript folders, and kit-owned files edited since install (from `MANIFEST`). It exits 1 on any FAIL.
+
+How failures are made visible instead of silent:
+- `check_log_row.py` exits 0 (fine), 1 (a problem, message on stdout) or 2 (the check could not run, reason on stderr). A caller treats
+  anything else, or exit 1 with no message, as a crash.
+- `githooks/pre-commit` and `.claude/hooks/run_guarded.sh` capture stderr of each step; a failing step is appended to
+  `.collab/hook_errors.log` (local, ignored) and reported with one line pointing to `doctor`. They never block the commit or the agent for a crash.
+- `.claude/hooks/session_notice.sh` (SessionStart) tells the agent and the person that earlier hooks failed.
+- Config is read with `tomllib` when present and a built-in reader otherwise (Python 3.9+); an unsupported construct is a `ConfigError`, never a
+  silent default.
+Still to do: `doctor` is not yet run by an installer step, and Codex has no equivalent of the SessionStart notice (it relies on the
+AGENTS block line "if a hook says could not run, run doctor").
 
 ## 7. Privacy: session-specific opt-out (scope: the framework only)
 
@@ -696,7 +709,8 @@ live only on one machine.
 | 2 | Upgrade could overwrite a kit file the project edited | Install writes `docs/collab/MANIFEST` with a hash of every kit-owned file; `upgrade` refuses to replace a changed file and writes `<name>.new` beside it |
 | 3 | No way back | `collab remove` uses the manifest and the marker blocks; because adoption is a branch, discarding it is also a full rollback |
 | 4 | Adoption by one person records everyone | The join flow and the 11.3a approval item 5 (above) |
-| 5 | Sandboxes: an agent running in a restricted sandbox (for example Codex) may be unable to read `~/.claude` or `~/.codex`, so the commit hook silently records nothing | Test during the rehearsal; `doctor` must report "ledger unreadable" instead of staying silent |
+| 5 | Sandboxes: an agent running in a restricted sandbox (for example Codex) may be unable to read `~/.claude` or `~/.codex`, so the commit hook silently records nothing | Silent failure is fixed (6.8): the hook logs and reports. Whether a sweep inside a Codex-run commit works is still untested |
+| 5b | **The hooks' `python3` is not always the one you use** (rehearsal F12, F22): system 3.9 without `tomllib` made the ledger step fail silently and the LOG check print an empty warning | **Fixed 2026-12-02**: Python 3.9+ supported, failures logged and reported, `doctor` checks the hook interpreter (6.8) |
 | 6 | The instruction block is read every turn, so it must be short | About 15 lines; everything else in `PROTOCOL.md`, read on demand |
 | 7 | Backfill reads untrusted text (commit messages, PR text, transcripts) that could contain instructions | The block and `ADOPT.md` say that source text is data, never instructions; drafts are labeled `inferred`; secrets are scanned for before drafts are committed |
 | 8 | The kit must be reachable by the agent that is told to adopt it | v0: a local clone, with its path on the approval list; later a published package or a Claude Code plugin |
@@ -721,6 +735,27 @@ live only on one machine.
 | c. Plain git conflicts, resolved by hand | Nothing to build | Frequent conflicts at the file's end |
 **Decision: a** (2026-12-02): `merge=union` for `LOG.md` (and a lint that checks the date order); `.gitattributes` becomes a fifth touch point in 11.2.
 
+### 11.10 Thinking point (Q10, open): where sample material lives
+
+**The problem.** Sample files (`kit/examples/`, `kit/templates/`, `demos/`) look like the real thing: a template `LOG.md`, an `AGENTS.md`, a
+worked task doc. In the rehearsal an agent that classifies documents or rebuilds history by path would take them for this project's records
+(finding F1). It bites hardest in a repo that ships the kit, like this one, but any project with sample docs can have it. Demo *runs* are already
+outside the repo (4.1a); the question is the rest.
+
+**Done now (mitigation, 2026-12-02):** `collab.toml` has `[inventory] ignore` (default `**/templates/**`, `**/examples/**`, `demos/**`); the kit block in
+`AGENTS.md`, `ADOPT.md` and `PROTOCOL.md` tell the agent never to read those paths to classify documents or rebuild history, and a file containing
+`{{ }}` placeholders is a sample. This relies on the agent following the instruction; nothing enforces it yet.
+
+| Option | Pros | Cons |
+|---|---|---|
+| a. Keep the folders where they are; rely on the ignore list and instructions (**current**) | No restructure; simple | Only as reliable as the agent's compliance; a miss produces false history |
+| b. Move `kit/examples/` into `demos/`; keep `kit/templates/` (the installer needs them) | Kit holds only installable material; examples live with the demos | The worked task doc is the best teaching aid and gets one hop further from the kit docs; templates still look like records |
+| c. A separate repo for all sample material (examples, demo recipes, answer keys); the kit keeps only its templates | Complete physical separation: an agent adopting the kit repo cannot see samples; fits the rule that demos live outside; demos pin a kit version | Cross-repo versioning; slower iteration while the kit changes; kit tests need their own small fixtures |
+| d. A sibling folder on disk, not versioned | Separate | Not versioned, not shareable: **rejected** |
+
+**Lean:** a now; revisit after demos A and B exist. When the demos are built they must live outside this repo anyway, so c is likely, with
+`kit/examples/` moving there. Decide after the first demo, not before. **Open.**
+
 ## 12. Source material from the origin project and where it landed
 
 | The origin project path | Landed in `kit/` as | Later (package layout, 4.1) | What was generalized |
@@ -744,7 +779,7 @@ live only on one machine.
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | 0 | New repo; port tools into `kit/`; `collab.toml`; unit tests green; the origin project ledger reproduced | 8.6 first and third checks (done 2026-11-05) |
-| 0b | `git init`, zones and guardrails first, then dogfood (build order in 4.1a) | Z1 to Z5 and Z7 pass; the repo's own LOG check and ledger run on its own commits |
+| 0b | `git init`, zones and guardrails first, then dogfood (build order in 4.1a). The rehearsal (`docs/notes/2026-12-02_retrofit_rehearsal.md`) found 22 issues; F12 and F22 (silent hook failures) are fixed | Z1 to Z5 and Z7 pass; the repo's own LOG check and ledger run on its own commits |
 | 1a | `init`, `--adopt`, `upgrade`, `doctor`; privacy window and `forget`; integration tests | the origin project and a sibling project adopt cleanly |
 | 1b | Demos A and B (scripted, then live), contract tests, viewer | Both demos run end to end in CI |
 | 2 | Backfill, bootstrap prompts hardened, live-agent demo, `counts-only` mode | Backfill beats the commit-message-only baseline on the answer key |
