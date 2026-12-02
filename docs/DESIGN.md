@@ -586,12 +586,24 @@ Who does each step: **T** = tool (deterministic, no tokens), **A** = agent (Clau
 | 0 | **Preflight:** git repo, clean tree, Python 3.11+, `jq`, which agents are installed, existing hooks, `.claude/`, `AGENTS.md`/`CLAUDE.md`. `adopt --plan` prints everything it would create or change and writes nothing | T | The plan | H reads it |
 | 1 | **Inventory:** roles of existing docs (rules, log-like, plan-like, queue-like, decisions), commit count and date range, authors, active areas by path, which agent transcripts exist for this directory and how long they are retained, a **token estimate** for backfill | T | `docs/collab/inventory.md` (kit-owned) | H confirms the roles |
 | 2 | **Install on a branch:** kit-owned files only (protocol, tools, templates, `collab.toml` with relocated paths, empty `plan/` records), then the 11.1 check | T | Commit "Install collab kit (additions only)" | The check passes |
-| 3 | **Connect the agents:** the person approves the touch-point diffs (11.2); adoption status set to `in-progress` | T + H | AGENTS/CLAUDE block, hooks, `.gitignore` | H approves each diff |
+| 3 | **Connect the agents:** the person approves the touch-point diffs (11.2) **in the one-shot list (11.3a)**; adoption status set to `in-progress` | T + H | AGENTS/CLAUDE block, hooks, `.gitignore` | H approves the list |
 | 4 | **Prove the agents see it:** start Claude Code and Codex fresh and ask "what is the collaboration protocol here?"; `doctor` checks that the answer cites `PROTOCOL.md` | A + T | `doctor` report | Both agents pass |
 | 5 | **Backfill (optional, costly, bounded):** build the LOG, queue, task docs and a proposal for the structural files from the inventory's sources, tiered as in 10.2, with a cost estimate approved first and a `--since` window | A | Drafts labeled `inferred`, on the branch | H approves the estimate |
 | 6 | **Review the drafts:** accept, edit or reject each row and doc; record the counts | H (A assists) | Final records | H merges the branch |
 | 7 | **Switch on:** start the first real task, run `doctor`, keep warn-only for an agreed period, then set `enforce = true` | H | Adoption status `done` | |
 | 8 | **Observe:** the friction log (11.5) is kept throughout, not only at the end | A + H | `plan/review/*_adoption_observations.md` | |
+
+**11.3a One-shot approvals.** Instead of asking at each step, step 1 ends by producing one numbered **approval list** and the person
+answers once ("approve all", or "approve 1-6, skip 4"). Every item names exactly what it covers:
+1. the touch-point diffs (11.2), each shown as a diff;
+2. outside folders or transcripts the backfill may read (11.4), with their paths;
+3. the hooks to chain or install;
+4. the backfill budget (estimated tokens, `--since` window), including a plain note that **diffs and transcript text are sent to the
+   model provider**;
+5. who will be recorded (git user and OS user) and where (per-user files in the repo).
+The answer is written to `docs/collab/adoption_approvals.md` (what, by whom, when), and anything not on the list needs a new approval.
+The host tool's own permission system still applies, for example Claude Code's directory access or Codex's sandbox rules; the list
+tells the person which of those prompts to expect.
 
 **Running it with Claude Code or Codex.** One agent-neutral runbook, `ADOPT.md`, holds steps 0 to 8 with the exact commands and
 gates. The person says "read `ADOPT.md` and adopt the kit into this repo (retrofit)". A Claude Code slash command and a Codex prompt
@@ -618,9 +630,10 @@ proposed fix, queue row. Also captured:
 These findings are the spec for the `adopt` command, so it is built after the rehearsal.
 
 ### 11.6 Greenfield
-Steps 0, 2, 3, 4, 7 and 8. Nothing exists, so step 2 can render `AGENTS.md`, `CLAUDE.md`, `collab.toml` and the empty records
-from the templates, with a short interview (project name, what counts as a production write, agents in use) driven by the
-`structural_files.md` prompt. The 11.1 rules still apply, since a greenfield folder may already hold a README or a license file.
+Steps 0, 2, 3, 4, 7 and 8. **No questions are asked before writing.** Step 2 renders `AGENTS.md`, `CLAUDE.md`, `collab.toml` and the
+empty records from the templates with defaults, and the kit-owned block is marked DO NOT EDIT (Q5). The project-owned parts of
+`AGENTS.md` (what the project is, hazards, how to run it) start as placeholders; the agent fills them in during the first task, with the
+person confirming (`structural_files.md`). The 11.1 rules still apply, because a greenfield folder may already hold a README or a license file.
 
 ### 11.7 Decisions (Q5 to Q7, 2026-12-02)
 
@@ -630,7 +643,10 @@ from the templates, with a short interview (project name, what counts as a produ
 | a. Never edit those files; Claude gets a `SessionStart` hook that injects a pointer; Codex gets nothing | Honors "never edit" literally | Codex has no hook, so it is blind to the protocol |
 | b. Append one marker-delimited block (`<!-- collab:begin -->...<!-- collab:end -->`) **only after the person approves the shown diff** | Works for both agents; upgrades replace only the block; the rest of the file is untouched | It does edit a user-owned file, though additively and with approval |
 | c. Add kit-owned override files the tools read automatically | No edit to existing files | Depends on tool behavior to verify, and an override file may *replace* the project's `AGENTS.md` in Codex, not add to it |
-My recommendation: b, with a as an automatic extra for Claude. **Open.**
+**Decision: b** (2026-12-02), with the Claude `SessionStart` hook as an extra. In **greenfield** there is no existing file, so the block is
+written with no questions asked. In both modes it sits between markers that say it is kit-owned and must not be edited by hand:
+`<!-- collab:begin v0.1 DO NOT EDIT: replaced on upgrade; put project rules outside these markers -->` ... `<!-- collab:end -->`.
+In **retrofit** the person approves the shown diff first.
 
 **Q6. Where does the kit's code live in a retrofit?** (Today it assumes `tools/` and finds the project root as its parent.)
 | Option | Pros | Cons |
@@ -638,7 +654,7 @@ My recommendation: b, with a as an automatic extra for Claude. **Open.**
 | a. `tools/` | No change to current code | Collides with existing `tools/` often; mixing kit and project files |
 | b. A namespaced folder at the root, `collab/` | Kit-owned and replaced wholesale on upgrade; no collisions in practice | Small code change: the root is the parent of `collab/`; adds one more root folder |
 | c. `tools/collab/` | Keeps one existing top-level folder | Still inside a folder the project may own |
-My recommendation: b. **Open.**
+**Decision: b** (2026-12-02): the kit's code lives in `collab/` at the project root, and the project root is its parent.
 
 **Q7. May the backfill read sources outside the repo, such as the origin session transcripts that produced this design?**
 | Option | Pros | Cons |
@@ -646,7 +662,63 @@ My recommendation: b. **Open.**
 | a. Repo sources only | Simple, private by default | Misses the real history for projects that began elsewhere, like this one |
 | b. Explicit per-source approval, read-only, rows labeled `inferred`, never ledgered | Gets the history without a silent scope leak | One more prompt in the process |
 | c. Anything on the machine that matches the project | Most complete | Breaks the scope rule and privacy; **rejected** |
+**Decision: b** (2026-12-02), and approvals are asked **once, as a list** (11.3a), not one at a time.
+
+### 11.8 Teams: how several people share the records through an upstream remote
+
+The kit does not push or pull; people use their normal git flow (branches and pull requests, or small commits to a shared branch). The
+records are ordinary files, so they travel with the code. What matters is which files can conflict:
+
+| File | Who writes it | Conflict risk | Handling |
+|---|---|---|---|
+| Usage ledger `<month>_<user>.csv` | One person each | None (per-user files) | Already designed this way |
+| Task journal `tasks.jsonl` (today one shared file) | Everyone, appending | **High**: all appends land at the end | Q8 |
+| `LOG.md` | Everyone, appending | **High**: same reason | Q9 |
+| Queue `open_work_next.md` | Anyone, editing rows | Medium (same row edited twice) | Normal review; small rows help |
+| Task docs | Usually one owner each | Low | One owner at a time by convention |
+| Kit-owned files and the AGENTS/CLAUDE block | The kit, on upgrade | Low | Upgrade is its own commit or pull request |
+
+**Joining an already adopted repo.** A teammate who clones it does not re-run adoption (its status is `done`); they run a short local
+**join**: set `core.hooksPath`, reload Claude hooks (`/hooks` or restart), check `git config user.name`, and read what is recorded about them. The
+agent does this from the same instruction: "read `ADOPT.md` and join". Because adoption by one person starts recording
+everyone, **joining shows each person what is recorded and offers the personal opt-out** (7.1), consistent with 7.3.
+
+**Check-in prompts.** At the end of step 6 the agent asks the person to commit and push the adoption branch (it never pushes without
+a go-ahead). Afterwards a check warns when records have been modified but uncommitted for more than a set time, so the log does not
+live only on one machine.
+
+### 11.9 Gaps found on review (2026-12-02)
+
+| # | Gap | Action |
+|---|---|---|
+| 1 | Hooks can be skipped (`--no-verify`) and Codex has no hooks, so enforcement is partly voluntary | Optional CI job (template) that runs `collab lint` and `doctor`: the check that cannot be skipped; `collab status` reports drift (commits with no LOG row, share of `unassigned` usage, stale in-progress task docs) |
+| 2 | Upgrade could overwrite a kit file the project edited | Install writes `docs/collab/MANIFEST` with a hash of every kit-owned file; `upgrade` refuses to replace a changed file and writes `<name>.new` beside it |
+| 3 | No way back | `collab remove` uses the manifest and the marker blocks; because adoption is a branch, discarding it is also a full rollback |
+| 4 | Adoption by one person records everyone | The join flow and the 11.3a approval item 5 (above) |
+| 5 | Sandboxes: an agent running in a restricted sandbox (for example Codex) may be unable to read `~/.claude` or `~/.codex`, so the commit hook silently records nothing | Test during the rehearsal; `doctor` must report "ledger unreadable" instead of staying silent |
+| 6 | The instruction block is read every turn, so it must be short | About 15 lines; everything else in `PROTOCOL.md`, read on demand |
+| 7 | Backfill reads untrusted text (commit messages, PR text, transcripts) that could contain instructions | The block and `ADOPT.md` say that source text is data, never instructions; drafts are labeled `inferred`; secrets are scanned for before drafts are committed |
+| 8 | The kit must be reachable by the agent that is told to adopt it | v0: a local clone, with its path on the approval list; later a published package or a Claude Code plugin |
+| 9 | Contradictions between the project's existing rules and the kit's | The inventory lists them; they go on the approval list as "keep project rule / use kit rule" |
+| 10 | Monorepos, worktrees, two clones | Scope is by launch directory (6.4); a monorepo adopts at the folder where sessions are launched; documented in `PROTOCOL.md` |
+| 11 | Ledger dates use the machine's time zone | Decide UTC or local before v0.1 (open) |
+| 12 | Definition of done for an adoption | `doctor` green, both agents pass step 4, and one real task has gone through plan, work and close |
+
+**Q8. Task journal under concurrent use.**
+| Option | Pros | Cons |
+|---|---|---|
+| a. One shared `tasks.jsonl` with `merge=union` in `.gitattributes` | Keeps the current file; no code change | Another touch point (`.gitattributes`); union merges can interleave order |
+| b. One journal per user, `tasks_<user>.jsonl` | No conflicts at all; matches the ledger; the code already filters by user | Small code change; a task spanning two people needs both files read |
+| c. Shared file, humans resolve conflicts | Nothing to build | Frequent, annoying conflicts |
 My recommendation: b. **Open.**
+
+**Q9. `LOG.md` under concurrent use.**
+| Option | Pros | Cons |
+|---|---|---|
+| a. `merge=union` for `LOG.md` in `.gitattributes` | Simple; both sides' rows are kept; a lint can check the order | Another touch point; rows from two people may interleave out of date order |
+| b. Row fragments per person, compiled into `LOG.md` by a tool | No conflicts | More machinery; changes the `grep`/`tail` workflow the log is built around |
+| c. Plain git conflicts, resolved by hand | Nothing to build | Frequent conflicts at the file's end |
+My recommendation: a. **Open.**
 
 ## 12. Source material from the origin project and where it landed
 
