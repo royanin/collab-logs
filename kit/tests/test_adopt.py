@@ -156,6 +156,11 @@ class Install(Repo):
         self.assertEqual(rc, 1)
         self.assertTrue(any("collab/" in c[0] for c in p.conflicts))
 
+    def test_a_kit_dir_holding_only_bytecode_caches_is_not_a_conflict(self):
+        (self.t / "collab" / "__pycache__").mkdir(parents=True)
+        p, rc = self.install()
+        self.assertEqual((rc, p.conflicts), (0, []))
+
     def test_existing_agents_and_claude_files_are_never_written(self):
         self.put("AGENTS.md", "# Mine\nRules.\n")
         self.put("CLAUDE.md", "# Claude notes\n")
@@ -327,6 +332,11 @@ class Apply(Repo):
         self.assertEqual(A.main(["apply", "--target", str(self.t)]), 2)
         (self.t / "docs/collab/adoption_approvals.md").unlink()
         self.assertEqual(self.run_apply("all"), 1)
+
+    def test_apply_before_install_is_refused(self):
+        (self.t / "docs/collab/MANIFEST").unlink()
+        self.assertEqual(self.run_apply("all"), 1)
+        self.assertFalse((self.t / ".gitattributes").exists())
 
     def test_other_hook_manager_is_not_overridden(self):
         A.git(self.t, "config", "core.hooksPath", ".husky")

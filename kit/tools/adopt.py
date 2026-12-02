@@ -219,7 +219,9 @@ def relocate(p: Plan, key: str, rel: str) -> str:
 
 def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status: str = "in-progress") -> Plan:
     p = Plan(target, kitdir, project or target.name, status)
-    if (target / kitdir).exists() and not (target / kitdir / "collab_config.py").exists():
+    kd = target / kitdir
+    foreign = kd.exists() and not (kd / "collab_config.py").exists() and any(c.name != "__pycache__" for c in kd.iterdir())
+    if foreign:                    # an empty folder, or one holding only bytecode caches, is not in the way
         alt = "collabkit"
         p.conflicts.append((kitdir + "/", f"a folder with that name exists and is not the kit; use --kitdir {alt}"))
     for key in ("log", "queue"):
@@ -444,6 +446,8 @@ def apply_approved(target: Path, p: Plan, approve: str, who: str, when: str) -> 
     md = target / "docs" / "collab" / "adoption_approvals.md"
     if not md.exists():
         return 1, ["no docs/collab/adoption_approvals.md: run `approvals` first"], []
+    if not (target / "docs" / "collab" / "MANIFEST").exists():
+        return 1, ["the kit is not installed yet (no docs/collab/MANIFEST): run `install` first"], []
     text = md.read_text()
     ids = {f"1.{i + 1}": pr for i, pr in enumerate(p.proposals)}
     want = set(ids) | {"hooks"} if approve.strip() == "all" else {x.strip() for x in approve.split(",") if x.strip()}
