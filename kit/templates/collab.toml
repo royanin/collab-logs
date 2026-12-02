@@ -1,0 +1,26 @@
+# Project settings for the collaboration kit (read by tools/collab_config.py). Everything here is optional.
+collab_version = "0.1"
+project = "my-project"
+
+[records]
+log = "plan/LOG.md"                # one line per event
+queue = "plan/open_work_next.md"   # open work / issues registry
+reviews = "plan/review"            # task docs ("fact files"), one per task
+usage = "plan/usage"               # token/API-call ledger and task journal (counts and ids only)
+
+[log]
+row_max_chars = 150
+enforce = false                    # false: pre-commit warns. Set true once the habit is established.
+
+[production_write]                 # ANY match today means a LOG row is required today
+globs = [                          # relative to the project root; {today} = YYYY-MM-DD; may point outside it
+  # "data/*.bak-{today}-*",        # e.g. a backup taken before a data write
+  # "data/run_logs/{today}*",
+]
+command = ""                       # alternative: a shell command; exit 0 = "a write happened" ($COLLAB_TODAY is set)
+
+[tasks]
+template = "docs/collab/task_doc.template.md"
+
+[agents]
+enabled = ["claude", "codex"]

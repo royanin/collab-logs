@@ -1,0 +1,74 @@
+"""Shared pieces of the usage ledger: identity, paths, the task journal, timestamps.
+
+Nothing here reads prompt or tool content. The ledger holds counts, ids and names only."""
+from __future__ import annotations
+
+import getpass
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import collab_config as K  # noqa: E402
+
+ROOT = K.find_root()
+CFG = K.load(ROOT)
+USAGE_DIR = ROOT / CFG["records"]["usage"]
+TASKS = USAGE_DIR / "tasks.jsonl"
+UNASSIGNED = "unassigned"
+SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+
+
+def git_user() -> str:
+    try:
+        n = subprocess.run(["git", "-C", str(ROOT), "config", "user.name"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        n = ""
+    return n or "unknown"
+
+
+def os_user() -> str:
+    try:
+        return getpass.getuser()
+    except Exception:
+        return "unknown"
+
+
+def parse_ts(s: str) -> datetime:
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def load_events(user: str | None = None) -> list[dict]:
+    """Task journal, oldest first. One JSON object per line: ts, event(start|end), task, agent, git_user, os_user."""
+    if not TASKS.exists():
+        return []
+    ev = []
+    for line in TASKS.read_text().splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if user is None or e.get("git_user") == user:
+            ev.append(e)
+    ev.sort(key=lambda e: e["ts"])
+    return ev
+
+
+def task_at(events: list[dict], ts: datetime, agent: str) -> str:
+    """The task active at `ts` for `agent`: the latest start/end event at or before it whose agent is 'any' or this one.
+    An `end` event (or no event yet) means 'unassigned'."""
+    cur = UNASSIGNED
+    t = iso(ts)
+    for e in events:
+        if e["ts"] > t:
+            break
+        if e.get("agent", "any") in ("any", agent):
+            cur = e["task"] if e["event"] == "start" else UNASSIGNED
+    return cur

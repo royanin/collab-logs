@@ -1,0 +1,61 @@
+# Kit: generalized files for the collaboration framework
+
+These are project-independent versions of the working pieces first built in the origin pipeline repo. They are the **kit source**,
+not yet the package described in `../2026-10-28_collab_framework_design.md` (sections 4.1 and 4.1a). Copy-in layout, stdlib-only Python
+3.11+ (for `tomllib`), no dependencies except `jq` for the Claude Stop hook.
+
+## Contents and where each file goes in an adopting project
+
+| Here | Goes to | What it is |
+|---|---|---|
+| `tools/collab_config.py` | `tools/` | Reads `collab.toml`; defaults when absent. `get <a.b>` prints one setting |
+| `tools/usage_common.py`, `tools/usage_ledger.py` | `tools/` | Ledger: Claude + Codex adapters, per-call task attribution, idempotent upsert, report |
+| `tools/task.py` | `tools/` | `start`/`end`/`status`; `start` also creates the task doc from the template |
+| `tools/check_log_row.py` | `tools/` | Production write today but no LOG row today? (config-driven, agent-neutral) |
+| `hooks/log_reminder.sh` | `.claude/hooks/` | Claude Stop hook that calls the check once |
+| `claude/settings.json` | `.claude/settings.json` | Stop + SessionEnd hook wiring |
+| `githooks/pre-commit` | `.githooks/pre-commit` | Records usage, stages the ledger, warns or blocks on a missing LOG row |
+| `templates/collab.toml` | `collab.toml` | Project settings (what counts as a production write, record paths, enforce) |
+| `templates/AGENTS.md`, `CLAUDE.md` | root | Project-owned: fill the `<...>` placeholders; links to the protocol |
+| `templates/PROTOCOL.md` | `docs/collab/PROTOCOL.md` | Framework-owned rules (replaced on upgrade) |
+| `templates/LOG.md`, `open_work_next.md` | `plan/` | Empty index and queue with the conventions that stop format drift |
+| `templates/task_doc.template.md` | `docs/collab/task_doc.template.md` | The task doc (a.k.a. fact file) skeleton, plan first |
+| `templates/gitignore.snippet` | append to `.gitignore` | Keeps the ledger committed and local files local |
+| `examples/task_doc_example.md` | reference only | A worked task doc with invented content, showing its life from plan to close |
+| `tests/test_collab.py` | `tests/` | 23 synthetic-data tests |
+
+Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid-session need `/hooks` or a restart.
+
+## What changed from the origin originals
+
+| The origin project | Here |
+|---|---|
+| `tools/check_log_row.sh` hardcoded `../data/*.bak-<today>-*` and `pipeline_logs/` | `check_log_row.py` reads `[production_write]` globs or a `command` from `collab.toml`; silent when unconfigured or when no LOG exists |
+| `plan/usage`, `plan/LOG.md` paths hardcoded | Paths from `[records]` in `collab.toml` |
+| pre-commit always warned | Warns by default; blocks when `log.enforce = true` (soft landing for adoption) |
+| `task start` only wrote the journal | Also creates the task doc from the template (never overwrites; missing template never blocks) |
+| Agents hardcoded | `--agent` choices come from `[agents] enabled` |
+| Transcript homes fixed | Overridable with `COLLAB_CLAUDE_HOME` / `COLLAB_CODEX_HOME` (used by tests) |
+| 6 tests, one scope test with string checks | 23 tests, incl. a sweep test over real temp transcript folders (name collision, subdirectory, other project, Codex), counts-not-content, one task across two sessions, the "one glob has no match" regression |
+| The origin project prose in LOG conventions, AGENTS.md | Removed; replaced by neutral text and placeholders |
+
+## Verified
+
+- `python3 -W error::ResourceWarning -m unittest discover -s tests`: 23 tests pass.
+- **Replay against the origin project's real data:** the generalized ledger run over the origin project's actual Claude and Codex transcripts reproduced
+  the committed the origin project ledger: all 22 other sessions-by-task totals identical (calls, input, cache read/write, output,
+  reasoning); the only differences are calls made after the committed ledger was last updated (this working session).
+- **Hooks in a throwaway git repo:** Stop hook blocks once with no LOG row and stays silent when `stop_hook_active`;
+  pre-commit warns with `enforce = false`, blocks with `enforce = true`, passes once the row exists; the ledger and task
+  journal get staged.
+
+## Known gaps and findings (to decide in the new repo)
+
+1. **Date bucket depends on the machine's local time zone.** The replay matched on totals, not on the `date` column: the origin project's
+   committed rows were bucketed in US Pacific time and the same calls re-bucket a day apart under IST. Teammates in
+   different zones, or one person travelling, will produce shifting dates. Choose UTC dates, or keep local and accept it.
+2. **Not built yet** (design doc sections 6-11): private window and `forget`, `init`/`--adopt`/`upgrade`/`doctor`, the log
+   lint (row length, pointers, task-doc state), the viewer, backfill and the example project. `PROTOCOL.md` section 6 marks privacy as planned.
+3. The Codex adapter relies on undocumented rollout fields; the contract tests in design section 8.4 do not exist yet.
+4. The Claude `Stop` hook needs `jq`.
+5. `task.py` takes the user from `git config user.name`; two people with the same name collide in the per-user CSV filename only by month, not by content (rows carry `os_user`), but the collision is untested.

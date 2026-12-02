@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+*.pyc
+# local-only files of the collaboration kit (private-window markers, caches); see docs/DESIGN.md section 7.2
+.collab/
+.claude/settings.local.json

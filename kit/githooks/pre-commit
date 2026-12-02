@@ -1,0 +1,15 @@
+#!/bin/bash
+# Agent-neutral (Claude, Codex, human). Enable once per clone: git config core.hooksPath .githooks
+# 1. record new token/API-call usage and stage the ledger so it travels with this commit; never fails a commit.
+# 2. if a production write happened today and the LOG has no row for today: warn, or block when `log.enforce = true`
+#    in collab.toml (start with the warning while a project is adopting the habit).
+root=$(git rev-parse --show-toplevel)
+cfg() { python3 "$root/tools/collab_config.py" get "$1" 2>/dev/null; }
+usage=$(cfg records.usage); usage=${usage:-plan/usage}
+python3 "$root/tools/usage_ledger.py" record --sweep --quiet 2>/dev/null || true
+git -C "$root" add -- "$usage"/*.csv "$usage"/tasks.jsonl 2>/dev/null || true
+if ! msg=$(python3 "$root/tools/check_log_row.py" "$root" --staged); then
+  if [ "$(cfg log.enforce)" = "true" ]; then echo "ERROR (pre-commit): $msg" >&2; exit 1; fi
+  echo "WARNING (pre-commit): $msg" >&2
+fi
+exit 0

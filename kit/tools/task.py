@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Declare which task the current work belongs to, so usage lands under it, and open its task doc.
+
+    python3 tools/task.py start <slug> [--agent any|claude|codex] [--no-doc]   # work on <slug> from now on
+    python3 tools/task.py end   [--agent ...]                                  # back to 'unassigned'
+    python3 tools/task.py status
+
+The slug is the join key: put `task:<slug>` in the pointer cell of the LOG row for that work. A task may span many
+sessions, users and agents; a session may hold many tasks (usage is attributed per API request, by timestamp).
+`start` also creates the task doc (config `records.reviews`, from the template at `tasks.template`) with status `planned`,
+unless one exists: write the plan in it BEFORE doing the work."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import usage_common as C  # noqa: E402
+
+
+def task_doc_path(slug: str, today: str) -> Path:
+    name = slug if re.match(r"^\d{4}-\d{2}-\d{2}", slug) else f"{today}_{slug}"
+    return C.ROOT / C.CFG["records"]["reviews"] / f"{name}.md"
+
+
+def create_task_doc(slug: str, user: str, agent: str, today: str) -> str:
+    """Returns a one-line note for the user; never raises (a missing template must not block declaring a task)."""
+    path = task_doc_path(slug, today)
+    if path.exists():
+        return f"task doc exists: {path.relative_to(C.ROOT)}"
+    tpl = C.ROOT / C.CFG["tasks"]["template"]
+    if not tpl.exists():
+        return f"no task doc created (template {tpl.relative_to(C.ROOT)} not found)"
+    text = tpl.read_text()
+    for k, v in {"task": slug, "date": today, "user": user, "agent": agent}.items():
+        text = text.replace("{{" + k + "}}", v)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return f"created task doc {path.relative_to(C.ROOT)} (status: planned): write the plan before the work"
+
+
+def main(argv=None) -> int:
+    agents = ["any"] + list(C.CFG["agents"]["enabled"])
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("start"); s.add_argument("slug"); s.add_argument("--agent", default="any"); s.add_argument("--no-doc", action="store_true")
+    e = sub.add_parser("end"); e.add_argument("--agent", default="any")
+    sub.add_parser("status")
+    a = ap.parse_args(argv)
+    me = C.git_user()
+    if a.cmd == "status":
+        ev = C.load_events(me)
+        now = datetime.now(timezone.utc)
+        print(f"{me}: " + ", ".join(f"{g} -> {C.task_at(ev, now, g)}" for g in agents[1:]))
+        return 0
+    if a.agent not in agents:
+        ap.error("--agent must be one of: " + ", ".join(agents))
+    if a.cmd == "start" and not C.SLUG.match(a.slug):
+        ap.error("slug must match [a-z0-9][a-z0-9._-]*  (e.g. 2026-01-15-add-monthly-aggregate)")
+    now = datetime.now(timezone.utc)
+    row = {"ts": C.iso(now), "event": a.cmd, "task": a.slug if a.cmd == "start" else C.UNASSIGNED,
+           "agent": a.agent, "git_user": me, "os_user": C.os_user()}
+    C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(C.TASKS, "a") as f:
+        f.write(json.dumps(row) + "\n")
+    print(f"{a.cmd}: {row['task']} (agent={a.agent}, user={me})")
+    if a.cmd == "start" and not a.no_doc:
+        print(create_task_doc(a.slug, me, a.agent, now.astimezone().strftime("%Y-%m-%d")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

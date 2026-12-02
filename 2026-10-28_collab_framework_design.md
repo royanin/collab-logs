@@ -1,0 +1,553 @@
+# Design: a project-independent framework for multi-human, multi-agent collaboration
+
+Status: draft for owner review, 2026-10-28; revised 2026-12-01 (`seed/` renamed `kit/`, the repo adopts its own kit, demo
+candidates recorded in section 9). Working name `collab-kit` (placeholder).
+Starting material: this doc plus the generalized files in `kit/` (extracted from the origin repo, see section 12). The new
+repo is developed **outside** the origin project; the origin project becomes an adopter and keeps working unchanged until it chooses to upgrade.
+
+## 1. Purpose and non-goals
+
+**Purpose.** Let several people and several coding agents (Claude Code, Codex, later others) work in one repo
+and share a memory that survives sessions: what the project is, what was done, what is queued, why, and what it cost.
+The memory lives in the repo as plain files; the agents' private memories are not the system of record.
+
+**Non-goals.**
+- Not a replacement for issue trackers, CI or the agents' own memory features.
+- Does not change how agents store transcripts or manage sessions. It only reads them, and only for counts.
+- No hosted service, database or account. Everything is files plus small stdlib Python.
+- Not a cost-accounting product: no dollar figures; model and effort are recorded instead.
+
+## 2. Principles (each came from something that went wrong or right in the origin project)
+
+1. **The repo is the memory.** Durable lessons go in versioned files that every person and agent can read.
+2. **One rules file, many readers.** `AGENTS.md` is the single source; `CLAUDE.md` is a thin import plus tool specifics.
+3. **Enforce by hook, not by hope.** A habit that depends on remembering will decay. Hooks check it for every agent.
+4. **Counts, never content.** The ledger stores numbers and identifiers, not prompts or answers.
+5. **Index and detail are separate.** One short line per event; detail lives in a task doc. (the origin project's LOG grew from
+   ~140 chars/row to 2.8 KB/row, then to headed sections, and the documented greps stopped working.)
+6. **Privacy is personal and local.** A person can exclude stretches of work from the shared records. A team cannot force it.
+7. **Be honest about inference.** Anything reconstructed rather than recorded is labeled `inferred`.
+8. **Adoption must be gentle.** Warn first, block later; never overwrite an existing project's files.
+
+### 2.1 Vocabulary: two kinds of files
+
+| Kind | Files | Behavior |
+|---|---|---|
+| **Structural** (change rarely) | `AGENTS.md`, `CLAUDE.md`, `INSTRUCTIONS.md`/runbook, the plan, the protocol, `collab.toml` | Written at adoption, edited on purpose, reviewed like code |
+| **Growing records** (the project's memory) | `LOG.md` (index), **task docs** ("fact files"), the **issues registry / queue** (`open_work_next.md`), the usage ledger | Appended to as work proceeds; every adopter accumulates these |
+
+**Task doc** (a.k.a. fact file): the detailed per-task document. It **starts as a plan** before the work begins,
+is **updated while the work runs** (what was tried, measured, decided, what went wrong) and ends as the **record**
+of what was done and what remains open. One task = one task doc, named by the task slug, and the LOG row and ledger
+rows for that task point to it. origin example: `plan/review/2026-10-26_first_live_incremental_run.md`. That one was
+written after the fact, so it shows the end state only; the framework's job is to make the *start* state (the plan)
+normal too.
+
+The structural files tell an agent how to behave; the growing records tell it what has happened and what is open.
+Both are read at session start, but only the growing records need tooling (linting, rotation, joins, viewing).
+
+## 3. Lessons from the origin project that become requirements
+
+| What happened in the origin project | Requirement it creates |
+|---|---|
+| LOG.md drifted in format after 10-21; pointer column lost; ~105 KB of sections | Row-per-event schema, size/entry rotation rule, a linter that checks row shape |
+| A habit (log a row after a production write) was easy to forget | Stop hook plus pre-commit check, agent-neutral script |
+| Claude logs a streamed request several times; naive sum overstated output ~2x | Dedupe by request id, keep last record; test with a streaming fixture |
+| Codex reports cumulative totals and repeats them | Dedupe on unchanged cumulative total; cross-check sum of per-call == final total |
+| Codex `cached_input_tokens` is a subset of `input_tokens`; Claude's is separate | Normalized columns (section 6.3) with per-adapter mapping |
+| A session held several tasks; one task spanned several sessions | Attribute per API call by timestamp from a task journal |
+| Sibling-project sessions could be miscounted; Claude's folder name is a lossy encoding | Scope by the launch `cwd` recorded in the transcript, not by folder name |
+| `.gitignore` rule `plan/**` hid the ledger files | `init` checks `git check-ignore` on every file the kit commits |
+| A bash `ls` glob failed when one pattern had no match, silently disabling the check | Use `compgen -G`/Python globbing; test the "no match" case |
+| Hooks defined mid-session did not load | `doctor` warns that `/hooks` or a restart is needed |
+| The orchestrator silently used a 1970 watermark (whole corpus) | Project-specific; but shows why `doctor` and the runbook list traps explicitly |
+
+## 4. Architecture
+
+### 4.1 The framework repo
+
+```
+collab-kit/
+  README.md
+  docs/
+    PROTOCOL.md              # the collaboration rules; copied into adopters as docs/collab/PROTOCOL.md
+    DESIGN.md                # this document, kept current
+    ADAPTERS.md              # how to add an agent
+  templates/                 # rendered by `collab init`
+    AGENTS.md.tmpl  CLAUDE.md.tmpl  collab.toml.tmpl  LOG.md.tmpl  open_work_next.md.tmpl
+    review.md.tmpl  gitignore.snippet  claude_settings.json.tmpl  githooks/pre-commit.tmpl
+  collab/                    # stdlib-only Python package, `python -m collab` or `collab` entry point
+    cli.py                   # init, adopt, upgrade, doctor, task, record, report, forget, view, backfill
+    config.py                # reads collab.toml
+    journal.py               # task journal + private windows
+    ledger.py                # slicing, attribution, upsert, report
+    adapters/{base,claude,codex}.py
+    checks/{log_row,log_lint}.py
+    view/                    # local viewer (phase 1b)
+    backfill/                # history reconstruction (phase 2)
+  hooks/{log_reminder.sh, ledger_hook.sh}
+  demos/                     # section 9: recipes, data and prompts that generate standalone demo repos
+  tests/                     # section 8
+```
+
+### 4.1a This repo: zones, guardrails and a way out
+
+The repo is itself a project that uses the framework (dogfooding: first greenfield adopter and first integration test).
+Starting as one repo is the simplest thing that works now. The risk is that three different things get mixed: the
+**product** (the kit), the **demos** (teaching material) and the **records** of building both. This section sets the rules
+that keep them apart and keep the one-repo choice reversible. They are built **before** the content, so the content grows
+inside them.
+
+**Zones and who owns what**
+
+| Zone | Contains | Rule |
+|---|---|---|
+| `kit/` | What people install: tools, hooks, templates, protocol, kit tests, `VERSION` | Never references `demos/` or `plan/`. Has no records of its own |
+| `demos/<x>/` | A demo **recipe**: spec (`PLAN.md`), seeded data generator and its checksums, episode prompts, expected results (answer key) | Inputs only. Never holds a run's output. Never read by the kit's tools as records |
+| `docs/` | Design doc, ledger design note, decisions: reference docs about the kit | Structural: edited on purpose, not appended to |
+| `plan/` + root files | This repo's own LOG, queue, task docs, usage ledger (`plan/usage/`), `AGENTS.md`, `collab.toml`, and the installed copy of the kit | Records of developing the kit **and** authoring demo recipes |
+| *outside the repo* | **Generated demo repos** (e.g. `~/collab-demos/<demo>-<timestamp>/`), each with its own LOG, task docs and ledger | Disposable. Never inside this repo |
+
+**Three kinds of records, kept apart**
+1. *Development records* (this repo's `plan/`): what we did to the kit and to the recipes. Each row's `area` tag is one of
+   `kit | demo-a | demo-b | docs | meta`, and task slugs carry the same prefix (`kit-...`, `demo-a-...`), so any slice of
+   the history and usage can be pulled out with `grep` or `report --task <prefix>`.
+2. *Demo-run records*: live in the generated demo repo, because sessions launched there count there (the ledger scopes by
+   launch directory). Running a demo never touches this repo's ledger.
+3. *Expected records*: the answer key in `demos/<x>/expected/` is a golden file for tests, not a live record. Tools read
+   only the paths named in `collab.toml`, so these are never confused with the real LOG.
+
+**Redoing a demo from scratch** must be one command and always give the same result:
+- A generated demo is a pure function of (kit version, recipe version, seed). `make_demo` fixes timestamps and author and
+  writes `.demo-manifest.json` (kit commit, recipe hash, seed, data checksums).
+- It refuses an `--out` inside this repo (guard Z1) and refuses an existing directory. `--force` deletes only a directory
+  that contains the manifest, so a wrong path cannot be wiped.
+- *Re-do* means regenerate, not "git reset": a new timestamped directory, the old run left alone for comparison.
+- `--at-episode N` generates the repo as it stands before episode N, by replaying the scripted history, so one episode can
+  be redone or a newcomer can start midway.
+- `--kit <path|url@ref>` builds the demo from any kit copy, so the demo does not depend on a sibling folder. It is also the
+  real adoption path under test.
+- `check_demo <dir>` asserts invariants (task docs closed, LOG rows on write days, ledger has two agents and N tasks), not
+  exact text, because a live agent's output varies.
+
+**Guardrails (automated, written first)**
+
+| # | Check | Stops what |
+|---|---|---|
+| Z1 | `make_demo` rejects an output path inside the repo | Demo runs leaking into the kit's ledger and scope |
+| Z2 | A kit test fails if any file in `kit/` mentions `demos/` or `plan/` (except documented defaults) | The kit growing a hidden dependency on this repo |
+| Z3 | Commit warning when one commit touches more than one of `kit/`, `demos/`, `docs/` (records under `plan/` may accompany) | History that cannot be split later |
+| Z4 | Lint and the LOG check read only `collab.toml` paths and ignore `demos/**` and `kit/templates/**` | Example rows being mistaken for real ones |
+| Z5 | Installed copy equals `kit/` source (symlinks do not work: tools find the root as the parent of `tools/`) | Dogfooded copy drifting |
+| Z6 | **Extractability dry run:** `git subtree split --prefix=kit` into a temp branch, run the kit tests there, generate demo A with `--kit` pointing at it | The one-repo choice becoming irreversible |
+| Z7 | Generate each demo twice; the two trees must be identical | Demos that cannot be redone reliably |
+
+**Extracting later.** If findings say the layout is wrong, the cut lines already exist: `kit/` and `demos/` have one-way
+dependencies (demos depend on the kit, never the reverse), commits mostly touch one zone (Z3), and records carry the `area` tag.
+`git subtree split` or `git filter-repo --subdirectory-filter` then yields a clean kit history, and `grep` on `area` splits the
+LOG and the ledger. Z6 proves this works, and is run at each phase end, not only when needed.
+
+**Signals to split into separate repos:** the kit gets an outside adopter and needs releases; recipes change faster than the
+kit and the history gets noisy; CI time for demos starts to slow kit changes; the zone rules (Z3) are being fought, not followed.
+
+**Alternatives considered**
+| Option | Verdict |
+|---|---|
+| One repo with zones (above) | **Chosen to start.** Fastest iteration while the kit is unstable; dogfooding needs no cross-repo pinning |
+| Two repos from day one (`kit`, `demos`) | Cleaner, but every kit change needs a cross-repo bump while the interface is still moving. Kept as the first extraction target |
+| Demos as nested repos or submodules inside this repo | **Rejected:** sessions launched in a nested demo would be counted as this repo's (scope is by launch-directory prefix), and nesting complicates hooks and `git user` |
+| Kit only; demos generated from recipes kept inside `kit/` | **Rejected:** couples teaching material to the installable product and puts answer keys in what people install |
+
+**Build order (each step leaves the repo consistent):**
+0. `git init`; a first commit that moves the existing files into zones (`docs/`, `kit/`) with a README per zone; `.gitignore`; no new behavior.
+1. Write the guardrails first (Z1 stub, Z2, Z3, Z4, Z5, Z7 skeleton) so they exist before content does.
+2. Dogfood: install the kit into the repo's own root by the copy script; first task doc, LOG rows, ledger run.
+3. `make_demo` with manifest, determinism test and `--kit`; empty recipe skeletons for A and B.
+4. Demo A, then demo B, each with its answer key and `check_demo`.
+5. Z6 extractability dry run as the gate to calling v0.1.
+
+### 4.2 What an adopting project gets
+
+```
+AGENTS.md                    # project facts (owned by the project) + one link to the protocol
+CLAUDE.md                    # `@AGENTS.md` + Claude-only notes (thin)
+collab.toml                  # project-specific settings (what counts as a production write, paths, agents)
+docs/collab/PROTOCOL.md      # framework rules, versioned, replaced on `upgrade`
+.githooks/pre-commit         # calls `collab record --sweep` then `collab check --staged`
+.claude/settings.json        # Stop and SessionEnd hooks
+plan/LOG.md                  # one line per event (growing)
+plan/open_work_next.md       # the queue / issues registry (growing)
+plan/review/                 # task docs ("fact files"), one per task (growing; folder name open, see 14)
+plan/usage/                  # <yyyy-mm>_<git user>.csv and tasks.jsonl (committed)
+.collab/                     # LOCAL, gitignored: private windows, state, caches
+```
+
+**The split you asked for.** The project owns `AGENTS.md`/`CLAUDE.md` content (what the project is, its runbook, its
+authority order, its hazards). The framework owns `docs/collab/PROTOCOL.md` (how we log, track tasks, record usage,
+exclude private work). `AGENTS.md` links to the protocol in one line, so upgrading the framework never edits project text.
+
+### 4.3 Versioning
+Copy, don't depend. Each adopter records `collab_version` in `collab.toml`. `collab upgrade` shows a diff of the
+framework-owned files (PROTOCOL, hooks, templates the project did not edit) and applies it only on confirmation.
+
+## 5. Configuration (`collab.toml`)
+
+The only project-specific logic in the origin tools is what counts as a "production write". Everything else is generic.
+
+```toml
+collab_version = "0.1"
+project = "origin"
+
+[records]
+log = "plan/LOG.md"
+queue = "plan/open_work_next.md"
+reviews = "plan/review"
+usage = "plan/usage"
+
+[log]
+row_max_chars = 150
+rotate_entries = 300
+rotate_kb = 100
+
+[production_write]            # any ONE trigger present today means a LOG row is required
+globs = ["../data/*.bak-{today}-*", "../data/pipeline_logs/{today}*"]
+# command = "scripts/did_write_today.sh"   # alternative: exit 0 = a write happened
+
+[agents]
+enabled = ["claude", "codex"]
+
+[privacy]
+default_mode = "on"           # on | off  (counts-only deferred, see 7.4)
+```
+
+`{today}` expands to the local date. A project with no production concept leaves `[production_write]` empty and the
+LOG check becomes advisory.
+
+## 6. Components
+
+### 6.1 Task journal (`plan/usage/tasks.jsonl`, committed)
+Append-only JSON lines `{ts, event: start|end, task, agent: any|claude|codex, git_user, os_user}`.
+`collab task start <slug>` / `end` / `status`. Slug `^[a-z0-9][a-z0-9._-]*$`. The latest event at or before a call's
+timestamp for that agent (or `any`) decides the call's task; an `end` event means `unassigned`.
+
+### 6.2 Ledger (`plan/usage/<yyyy-mm>_<git user>.csv`, committed)
+One row per (date, agent, session, task, model, effort). Fields:
+`date, agent, git_user, os_user, session_id, task_id, model, effort, api_calls, input_uncached, cache_read,
+cache_write, output, reasoning, active_s, first_ts, through_ts, branch, version`.
+- **Idempotent** through a per-(agent, session) `through_ts` watermark; upsert merges.
+- **Per user, per month** files avoid merge conflicts between people.
+- `active_s` = sum of gaps between consecutive calls, each capped at 600 s.
+- Writes are atomic (temp file then rename).
+- Hook mode swallows every error and prints nothing. A usage tool must never break a session.
+
+### 6.3 Normalized columns and adapter mapping
+
+| Column | Claude Code | Codex |
+|---|---|---|
+| input_uncached | `input_tokens` | `input_tokens - cached_input_tokens` |
+| cache_read | `cache_read_input_tokens` | `cached_input_tokens` |
+| cache_write | `cache_creation_input_tokens` | `cache_write_input_tokens` |
+| output | `output_tokens` | `output_tokens` (includes reasoning) |
+| reasoning | `thinking_tokens` | `reasoning_output_tokens` |
+
+Formats are undocumented and can change, so each adapter ships a **contract test** (section 8.4).
+
+### 6.4 Adapter interface
+
+```python
+class Adapter:
+    name: str
+    def discover(self, project_root) -> Iterable[Transcript]: ...     # scoped by launch cwd
+    def calls(self, transcript) -> Iterable[Call]: ...                # deduped, one per API call
+# Call: ts, session_id, model, effort, input_uncached, cache_read, cache_write, output, reasoning, branch, version
+```
+Claude: transcripts under `~/.claude/projects/<encoded cwd>*`, confirmed by the `cwd` inside the file; dedupe by
+`requestId`; skip `<synthetic>` and zero-usage records. Codex: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`;
+`session_meta.cwd` for scope; `turn_context` for model/effort; `token_count` events for usage.
+**Scope rule:** a session counts only if launched inside the project root (prefix match on the recorded cwd).
+A session is one unit; a session launched elsewhere that later visits the repo is not counted, and sessions
+launched in a parent folder spanning several repos are undercounted by design.
+
+### 6.5 When recording happens
+- Claude: `Stop` and `SessionEnd` hooks run `collab record --from-hook`.
+- Any agent: `.githooks/pre-commit` runs `collab record --sweep` so Codex sessions are picked up at commit time,
+  then stages `plan/usage/*.csv` and `tasks.jsonl`.
+- Codex has no equivalent hook today; if it gains one, the adapter just calls the same command.
+
+### 6.6 LOG check (agent-neutral)
+`collab check` exits non-zero if `[production_write]` shows a write today and `plan/LOG.md` has no `^| <today> ` row.
+The Claude `Stop` hook turns that into a one-time block; the pre-commit hook only warns (and blocks after the
+adoption soft-landing period). `collab lint` checks row shape and size, and that every pointer resolves.
+
+### 6.7 Task docs (the "fact files")
+
+**Lifecycle.** `collab task start <slug>` creates `plan/review/<date>_<slug>.md` from a template, if none exists,
+with `status: planned`, and records the path in the journal. The agent fills the plan before doing the work. As work
+proceeds the doc is updated in the same commits as the code or data change. `collab task end` asks for a closing
+status (`done | abandoned | superseded`) and checks the doc has a Result section.
+
+**Template** (sections are headings so they can be linted and rendered):
+
+```
+---
+task: 2026-10-28-short-name
+status: planned | in-progress | done | abandoned | superseded
+owner: <git user>            # people and agents who touched it are derived from the ledger, not typed
+queue: D3                    # queue row(s) this task serves
+---
+# <title>
+## Goal and success criteria          (written first, before work)
+## Plan                               (steps, risks, what will be measured)
+## Log of work                        (dated, appended: what was run, measured, decided; pointers to commits)
+## Result                             (filled at close: what changed, before/after numbers)
+## Decisions and dead ends            (what was rejected and why; git cannot recover this)
+## Open items                         (each becomes or links to a queue row)
+```
+
+**Rules.**
+- A task doc is the *detail*; the LOG row is one line pointing to it; the queue row says what is still open.
+- Edit in place while in progress; once `done`, add dated addenda instead of rewriting history.
+- `collab lint` flags: `in-progress` with no change for N days, `done` without a Result, Open items with no queue
+  link, and a LOG pointer to a task doc that does not exist.
+- Small tasks may use a short task doc (Goal, Result); the framework should not make a one-line fix heavy.
+
+### 6.8 Doctor
+`collab doctor` verifies: hooks path set, settings valid JSON, files committed-not-ignored, adapters find their
+transcript roots, config parses, and prints the restart/`/hooks` caveat. It is the first thing anyone runs when
+something seems off, and the first thing the demo runs.
+
+## 7. Privacy: session-specific opt-out (scope: the framework only)
+
+Out of scope: agent transcripts, retention, provider-side data. The framework only decides what it writes to the
+ledger and journal.
+
+### 7.1 Mechanisms
+1. **Private window.** `collab task private` / `collab task resume`. Calls inside the window are dropped entirely
+   (not even `unassigned`). Suited to long-lived sessions where the decision comes mid-stream.
+2. **Forget.** `collab forget --since <time>` or `--last 90m` or `--session <id>`. It rebuilds the affected session
+   from its transcript while skipping the excluded ranges (ledger rows are aggregated, so a window can't be subtracted).
+3. **Alternative to exclusion: an exploration bucket.** `collab task start explore-<yyyy-mm>` keeps the calls counted
+   but in their own task, so reports are not polluted. A documented habit, no code.
+
+### 7.2 Where markers live
+`.collab/private.jsonl`, **local and gitignored**. A committed marker would itself reveal when someone was private.
+Ledger rows are not staged until pre-commit, so `forget` is clean before commit; after commit the row is in history
+and `forget` must say so.
+
+### 7.3 Rules
+- Personal choice; the team cannot force recording.
+- **Privacy is not audit.** A production write inside a private window still needs a LOG row; the Stop hook keeps
+  that check and drops everything else.
+- Reports append "excludes N private session(s)" without identifying them.
+- Fail toward not recording: if the marker cannot be read, skip the session.
+
+### 7.4 Deferred
+`counts-only` mode (daily totals, no session ids or fine timestamps) and standing rules (by directory/time of day)
+are worth building when other teams adopt. Decide the default for new adopters then.
+
+## 8. How the framework is tested
+
+### 8.1 Unit tests (fast, no network, no agents)
+Synthetic transcripts in `tests/fixtures/`. Port the six the origin project tests (`qa/test_usage_ledger.py`) and add:
+- Claude streaming dedupe; `<synthetic>` and zero-usage skipped.
+- Codex cached-subset mapping; repeated cumulative totals; sum of per-call equals final cumulative total.
+- One session split across two tasks by call time; one task across two sessions, two users, two agents.
+- Watermark idempotency; second run adds nothing; idle-gap cap.
+- Upsert merge; atomic write; per-user, per-month file naming.
+- Scope: sibling project excluded, subdirectory and worktree included, colliding folder-name encodings resolved by cwd.
+- Private window drops calls; `forget` rebuild matches a clean run; a production write in a private window is still flagged.
+- Task journal: slug validation, `end` means unassigned, `any` versus agent-specific events.
+- LOG check: no-match glob; today's row present/absent; staged-copy mode; config `command` trigger.
+- LOG lint: row too long, missing pointer, pointer to a missing file or line.
+- Task docs: template created on `task start`; lint flags stale `in-progress`, `done` without Result, orphan Open items.
+
+### 8.2 Invariants (property-style, randomized fixtures)
+- **Partition:** the sum of tasks (including `unassigned`, excluding private) equals the session total.
+- **Idempotence:** recording twice equals recording once.
+- **Order independence:** shuffling transcript lines (within timestamp ties) does not change totals.
+- **No content:** no ledger row contains any string from the fixture's message text (guards counts-only).
+
+### 8.3 Integration tests (temp git repo)
+Create a repo, run `collab init`, install hooks, then drive the real scripts: commit with a missing LOG row
+(expect warning), simulate the Stop hook payload (expect block once, then pass on `stop_hook_active`),
+commit with a fresh fixture transcript (expect CSV staged). Run on macOS and Linux in CI.
+
+### 8.4 Agent contract tests (catch format drift early)
+- A bundled **schema sniffer** reads a real transcript if one exists on the machine and checks that each expected
+  field is present and typed; it fails with a clear message ("Claude 2.x changed `usage`") instead of recording zeros.
+- A **canary** run (manual, opt-in) launches each installed agent on a trivial prompt in a scratch repo, then
+  checks the ledger gained a plausible row. This is the only test that spends tokens; keep it tiny.
+- Adapters pin the agent versions they were verified against (the ledger already records `version`).
+
+### 8.5 Viewer tests
+Render fixtures to static HTML; snapshot-compare; check that every link and `task:<slug>` join resolves.
+
+### 8.6 Acceptance checklist for v0.1
+- [ ] `init` on an empty repo and `--adopt` on the origin project's tree produce no destructive changes (dry-run diff reviewed).
+- [ ] All unit and invariant tests pass; contract sniffer passes on both agents.
+- [ ] Re-running `record` on the origin project's real transcripts reproduces the existing 23-transcript ledger within 0 rows of difference.
+- [ ] The demo (section 9) runs end to end, scripted, with no live agent.
+
+### 8.7 Repo hygiene tests (the guardrails in 4.1a)
+Z2, Z5 and Z7 run with the kit tests. Z1 and Z4 are unit tests of `make_demo` and the lint paths. Z3 is a commit warning.
+Z6 is a script run at each phase end and before any tag.
+
+## 9. Example project and demo
+
+### 9.1 Why
+It proves the framework on something small and public, gives newcomers a rehearsal, and is the integration test.
+
+### 9.2 Selection criteria and the candidates considered
+
+The demos exist so a newcomer can run something small and see the framework earn its keep. Criteria:
+1. **Quick:** scripted run in about 2 minutes; a live run with real agents in 30 to 60 minutes.
+2. **Self-contained:** no network, accounts or keys. Any data is **bundled in the demo** (small, deterministic, generated by a
+   seeded script and committed with a checksum, so there is no download and no license question).
+3. **Minimal dependencies:** Python 3.11+ standard library only (`sqlite3`, `csv`, `unittest`, one static HTML file).
+4. **Different shapes**, so between them the demos stress different parts of the framework.
+5. **Checkable:** a deterministic scripted version (fake agent) and an end state that can be asserted.
+6. **Each demo is its own git repo.** Scope, hooks and `git user.name` are per repo and the ledger scopes by launch directory.
+
+| Option | Shape | What it exercises | Decision and reasoning |
+|---|---|---|---|
+| **A. Mini data pipeline + static site** | Data with production writes | Backup then write, LOG-row hook, an incremental load with a "bare run reprocesses everything" trap (the origin project's `--since` lesson), whole-row diffs | **Chosen.** Closest to the project the framework grew from, and the only way to show enforcement of the LOG habit |
+| **B. Small CLI tool with tests** | Pure code, no data store | Tasks, task docs (dead ends, decisions), per-task usage, Claude and Codex handoff, private exploration; the LOG check stays advisory | **Chosen.** Most different from A: proves the framework helps without any data, which is most projects |
+| **C. Tiny web app with a SQLite store** | Code plus state | Migrations as production writes, rollback, several users | **Not now.** Needs a server and a browser to verify, and its production-write story duplicates A. Revisit to demo multi-user collaboration |
+| **D. Incremental fetcher for a public API** | Data, incremental | Watermarks, refresh, retries; nearest to the origin project in spirit | **Not now.** Needs the network, depends on an external API that can change or throttle, cannot be deterministic. A gets the watermark lesson from dated local files. Revisit as a "real world" demo after v0.1 |
+| **E. Small ML experiment** | Experiments | Task docs shine (variants tried, dead ends), result tables | **Not now.** Heavy dependencies, nondeterminism and long runs conflict with criteria 1 to 3. Revisit if research teams adopt |
+| **F. Frozen messy repo with history** (not from scratch) | Brownfield | `--adopt` is non-destructive; backfill scored against an answer key | **Phase 2 fixture, not a demo.** Required by episodes 7 and 8, but it is a recorded repo, not something built live |
+
+### 9.3 The two chosen demos
+
+**Demo A: `bike_share` (illustrative name), a data pipeline and a static site.** Mirrors the origin project's shape at toy scale:
+raw files, then a cleaned store, then derived tables, then a site.
+- **Data (bundled):** three monthly CSVs of trips (about 300 to 500 rows each) from a seeded generator, committed with a
+  checksum. They contain, on purpose: one trip present in two files, a few malformed rows, and a trip that crosses a
+  UTC/local midnight, so the traps below are real.
+- **Pipeline:** `ingest` (loads files newer than a watermark into `data/trips.db`, SQLite) → `clean` → `derive` (monthly
+  and by-station aggregates) → `build_site` (one `site/index.html`, inline SVG charts, no CDN).
+- **Production write:** anything that writes `data/trips.db`, which requires a backup `data/trips.db.bak-<date>-<note>`
+  first, exactly like the origin project. `collab.toml` for the demo uses that glob, so the Stop hook and pre-commit have a real rule to enforce.
+- **Deliberate traps** (each maps to an the origin project lesson and is written up in the demo's runbook): a bare `ingest` defaults to
+  the epoch and reloads everything (always pass `--since`, dry-run first); the trip id is not unique across files (diff by whole
+  row, not by key); bucketing months by local time instead of UTC shifts totals.
+- **Tasks the demo walks through:** T1 ingest, T2 derive, T3 site, T4 exploration (private window), T5 a station page handed to Codex.
+
+**Demo B: `csvpeek` (illustrative name), a small command-line CSV summarizer.**
+- **Data (bundled):** three tiny CSVs used as test fixtures: clean, messy (ragged rows, a byte-order mark, mixed types), empty.
+- **Scope:** `csvpeek file.csv` prints rows, columns, inferred types, null counts and top values; `--format json`; tolerant of bad rows.
+- **No production write:** `[production_write]` is left empty, so the LOG check is advisory. That is the point: the value
+  here is task docs, usage by task and agent, and the handoff.
+- **Tasks the demo walks through:** T1 core summary (tests first), T2 `--format json`, T3 robustness to bad rows (Codex),
+  T4 exploring odd inputs in a private window, T5 README and release notes.
+
+### 9.4 Two ways to run a demo, and how a demo repo is made
+- **Scripted, no agent (CI default).** A `fake_agent` helper writes synthetic Claude and Codex transcripts and runs the same
+  edits, commits and hooks a person would. Deterministic, free, fast (the 2-minute target).
+- **Live, with real agents (manual).** The same episodes driven by the prompts in 9.5, so a person sees a real session produce
+  real task docs, LOG rows and usage (the 30 to 60 minute target).
+- **Generating a demo:** `python demos/make_demo.py <a|b> --out <dir outside this repo> [--kit <path|url@ref>] [--at-episode N]`
+  creates a fresh git repo with the bundled data and the kit installed by `init --adopt`, makes a baseline commit, and prints
+  the first prompt to paste. Running it twice yields identical repos (seeded data, fixed timestamps), so the answer keys can be
+  asserted. The redo, isolation and extraction rules are in 4.1a.
+
+### 9.5 Episodes and pre-configured prompts
+Written for demo A; demo B reuses episodes 0, 1, 4, 5 and 6 with its own task list (9.3). Episode prompts live in
+`demos/<demo>/prompts/`. Each file states purpose, inputs, the output contract, and guardrails.
+
+| # | Episode | Prompt file | What it verifies |
+|---|---|---|---|
+| 0 | Adopt the framework | `00_adopt.md` | `init` result, `doctor` green |
+| 1 | Plan, then build ingest under a declared task | `10_build_ingest.md` | task doc created with a plan before code; journal; first ledger rows |
+| 2 | Run the pipeline (production write) | `20_run_pipeline.md` | hook blocks until a LOG row exists |
+| 3 | Build the website; keep the task doc current | `30_build_site.md` | task doc goes planned → in-progress → done; queue row updated |
+| 4 | Exploration inside the same session | `40_explore_private.md` | private window drops those calls |
+| 5 | One task across two sessions, then Codex | `50_handoff_to_codex.md` | task spans sessions, users, agents |
+| 6 | Open the viewer | `60_view.md` | task page joins LOG, review, commits, usage |
+| 7 | Adopt a pre-existing messy repo | `70_adopt_existing.md` | `--adopt` is non-destructive, warn-only |
+| 8 | Backfill from history (phase 2) | `80_backfill.md` | draft LOG matches the answer key |
+
+**Bootstrap prompts** (the ones that build the records and fact files) are generic, so they live in the kit, `kit/prompts/bootstrap/`:
+- `structural_files.md`: draft the project's `AGENTS.md` (overview, authority order, hazards, runbook pointers).
+  Ask the person for anything not in the repo. Never invent a command; cite the file it came from.
+- `task_doc_plan.md`: given a goal, write the **plan** section of a new task doc (success criteria, steps, what to
+  measure, risks) before any work starts, and show it for sign-off.
+- `task_doc_update.md`: at a checkpoint, append to "Log of work" from what just happened (commands run, numbers
+  measured, decisions) and refresh the Open items; never rewrite earlier entries.
+- `task_doc_close.md`: write Result and Decisions-and-dead-ends, set status, and propose queue rows for open items.
+- `log_from_history.md`: propose LOG rows from commits and diffs in a given window. Output rows with
+  `source: inferred`, cite commit hashes, leave unknown fields blank.
+- `task_doc_from_history.md` (phase 2): reconstruct a *draft task doc* for one cluster of commits, labeled `inferred`.
+- `queue_from_todos.md`: collect TODO/FIXME, open branches and unmerged PRs into a draft queue, each row with its evidence.
+- `decision_dead_ends.md`: ask the person targeted questions about rejected options, since git does not record them.
+
+Vocabulary is as in 2.1: "fact files" are the per-task docs that begin as plans and grow; the structural files are separate.
+
+### 9.6 Backfill demo (phase 2)
+Ship a **fixture repo with ~40 commits and no framework**, plus an **answer key** (the LOG a human would have written).
+The backfill is scored against the key (area, title, grouping), and the demo shows what each cost tier recovers. This is fixture F in 9.2.
+
+## 10. Viewer and backfill designs (summarized)
+
+### 10.1 Viewer (phase 1b)
+`collab view` starts a read-only stdlib HTTP server on localhost; no database, no build step. Views: LOG timeline
+(filter by area, task, user), the queue with row ids linked to LOG rows, usage tables by task/model/user/day, the
+doc tree in authority order, and a **task page** joining the LOG row, task doc, commits carrying `task:<slug>`,
+and usage. `collab view --export dir/` writes the same pages as static HTML for sharing. The task slug is the join key.
+
+### 10.2 Backfill (phase 2)
+1. **Deterministic pass (no tokens):** cluster commits by day and files touched into candidate units of work;
+   draft rows with date, area from paths, file-change summary, commit links.
+2. **Cheap enrichment (small model):** title and area per cluster from messages, diff stats, PR titles; cached by commit hash.
+3. **Expensive pass only for significant clusters** (large, core logic, decision-like): stronger model on diffs, plus
+   surviving session transcripts if any.
+4. **Human review** in the viewer: accept, edit, reject. Every row is marked `source: inferred`.
+Controls: a cost estimate before running, a `--since` window, per-commit caching, and a plain statement that
+decisions and dead ends are not recoverable from git.
+
+## 11. Adoption paths
+- **Greenfield:** `collab init` asks ~5 questions (project name, production-write definition, data location, agents,
+  user name source) and renders the files, sets `core.hooksPath`, runs `doctor`.
+- **Existing project:** `collab init --adopt` never overwrites; it writes missing files, merges `.gitignore` and
+  hook settings, and starts in **warn-only** mode. A flag (`enforce = true`) turns blocking on after a trial period.
+  The the origin project repo is the first adoption test; a sibling project is the second, to flush out anything still origin-specific.
+
+## 12. Source material from the origin project and where it landed
+
+| The origin project path | Landed in `kit/` as | Later (package layout, 4.1) | What was generalized |
+|---|---|---|---|
+| `tools/usage_ledger.py` | `tools/usage_ledger.py` | `collab/ledger.py` + `adapters/` | Paths and agents from config; transcript homes overridable |
+| `tools/usage_common.py` | `tools/usage_common.py` | `collab/journal.py` | Root and usage dir from `collab.toml` |
+| `tools/task.py` | `tools/task.py` | `collab/cli.py task` | Agents from config; also creates the task doc |
+| `tools/check_log_row.sh` | `tools/check_log_row.py` | `collab/checks/log_row.py` | Production-write rule is config (was hardcoded `../data/*.bak-*`) |
+| (new) | `tools/collab_config.py` | `collab/config.py` | Reads `collab.toml`, defaults when absent |
+| `.claude/hooks/log_reminder.sh`, `.claude/settings.json` | `hooks/log_reminder.sh`, `claude/settings.json` | `hooks/`, `templates/` | Calls the Python check |
+| `.githooks/pre-commit` | `githooks/pre-commit` | `templates/githooks/` | Warn or block by `log.enforce` |
+| `qa/test_usage_ledger.py` (6 tests) | `tests/test_collab.py` (23 tests) | `tests/unit/` | Fixtures inline; scope, task-doc and log-check cases added |
+| `AGENTS.md`, `CLAUDE.md` | `templates/AGENTS.md`, `templates/CLAUDE.md` | same | Project facts become placeholders; protocol is linked |
+| `plan/LOG.md` conventions block | `templates/LOG.md`, `templates/PROTOCOL.md` | same | the origin project incidents removed |
+| `plan/review/2026-10-26_first_live_incremental_run.md` | `examples/task_doc_example.md` | the worked example | Rewritten with invented content; plan-first sections |
+| `.gitignore` negations for `plan/usage` | `templates/gitignore.snippet` | same | Check-ignore step still to add to `init` |
+| `plan/review/2026-10-28_usage_ledger.md` | `2026-10-28_usage_ledger.md` (repo root) | `docs/` | Not yet merged into this doc |
+
+## 13. Phases
+
+| Phase | Scope | Exit criteria |
+|---|---|---|
+| 0 | New repo; port tools into `kit/`; `collab.toml`; unit tests green; the origin project ledger reproduced | 8.6 first and third checks (done 2026-11-05) |
+| 0b | `git init`, zones and guardrails first, then dogfood (build order in 4.1a) | Z1 to Z5 and Z7 pass; the repo's own LOG check and ledger run on its own commits |
+| 1a | `init`, `--adopt`, `upgrade`, `doctor`; privacy window and `forget`; integration tests | the origin project and a sibling project adopt cleanly |
+| 1b | Demos A and B (scripted, then live), contract tests, viewer | Both demos run end to end in CI |
+| 2 | Backfill, bootstrap prompts hardened, live-agent demo, `counts-only` mode | Backfill beats the commit-message-only baseline on the answer key |
+
+## 14. Risks and open decisions
+
+- **Undocumented transcript formats** can change without notice. Mitigation: contract tests, version pinning, loud failure over silent zeros.
+- **Codex has no hook**, so its usage is recorded at commit time, not session end. Sessions never followed by a commit are missed until the next one.
+- **Transcript retention** (Claude's default is 30 days) means a late sweep loses data. The Stop hook plus pre-commit make this unlikely, but `doctor` should warn if the oldest unrecorded transcript is near expiry.
+- **Windows** support is untested (paths, hooks, shell scripts). Decide whether v0.1 is macOS and Linux only.
+- **Commit-history pollution:** the ledger CSV changes on nearly every commit. Acceptable, but consider whether adopters want it on a separate branch or ignored.
+- **Naming, license, hosting** are undecided. So is whether task docs stay in `plan/review/` (the origin project today) or move to a `plan/tasks/` folder; the name "review" fits closed reviews better than living plans.
+- **Issues registry:** the origin project's `open_work_next.md` is a queue of rows (D3, E9...), which I have treated as the issues registry. If a separate registry with per-issue ids and states is wanted, it needs its own schema and lint.
+- **Who may see what:** per-user ledger files expose work patterns to anyone with repo access; the privacy section limits but does not remove this. Decide the default for team repos.
+- **Owner decisions needed:** (a) the second adopter after the origin project; (e) how strict Z3 is (warn or block) and whether `git subtree split` or `filter-repo` is the extraction tool; (b) the dataset for the demos (settled 2026-12-01: bundled, seeded, committed, no download); (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters.
