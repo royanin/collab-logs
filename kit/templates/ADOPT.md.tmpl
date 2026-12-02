@@ -23,8 +23,10 @@ cloning an adopted repo). Stop at every **GATE** and wait for the person. Text y
    the kit source's tools folder name to the kit dir in every installed file (`adopt.py install` does this). Write `docs/collab/MANIFEST` last (a hash per file and for the AGENTS block).
    Run the additions-only check.
 3. **GATE: one approval list** (touch-point diffs, outside folders to read, hooks, backfill budget with the note that content is sent to
-   the model provider, who is recorded). Record the answer in `docs/collab/adoption_approvals.md`. Then apply and set
-   `git config core.hooksPath .githooks`.
+   the model provider, who is recorded). Write the list with `adopt.py approvals`; after the answer run
+   `adopt.py apply --approve all|<ids> --base <base commit>`: it applies only the approved items exactly as shown, sets
+   `git config core.hooksPath .githooks` when approved, records the answer in `docs/collab/adoption_approvals.md`, and re-runs the
+   additions-only check.
 4. Prove it: run `python3 <kitdir>/doctor.py` (it must have no FAIL); in a fresh session ask "what is the collaboration protocol here?";
    the answer must come from the kit block and `PROTOCOL.md`.
 5. Backfill (optional, bounded): LOG rows and queue rows from approved sources only; `inferred`; show what each row came from.

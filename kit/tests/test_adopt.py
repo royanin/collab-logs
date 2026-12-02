@@ -205,6 +205,10 @@ class Install(Repo):
         self.assertIn("echo mine", (self.t / ".githooks/pre-commit").read_text())
         self.assertNotIn("collab", (self.t / ".githooks/pre-commit").read_text())
         self.assertIn(".githooks/pre-commit", [pr["path"] for pr in p.proposals])
+        self.assertTrue((self.t / ".githooks/collab-pre-commit").exists())     # ours sits beside theirs
+        new = [pr for pr in p.proposals if pr["path"] == ".githooks/pre-commit"][0]["new"]
+        self.assertTrue(new.startswith("#!/bin/bash\necho mine\n"))              # the project's hook is kept whole, one line appended
+        self.assertIn("collab-pre-commit", new)
 
     def test_gitignore_is_proposed_only_when_needed(self):
         p, _ = self.install()
@@ -265,6 +269,75 @@ class AdditionsOnly(Repo):
         (self.t / "a.md").write_text("changed\n")
         self.commit("edit")
         self.assertEqual(A.additions_only(self.t, base), ["M a.md"])
+
+
+class Apply(Repo):
+    def setUp(self):
+        super().setUp()
+        self.put("AGENTS.md", "# Mine\nRules.\n")
+        self.put(".githooks/pre-commit", "#!/bin/bash\necho mine\nexit 0\n")
+        self.commit("init")
+        self.base = A.git(self.t, "rev-parse", "HEAD").stdout.strip()
+        A.install(A.build(self.t))
+        self.assertEqual(A.main(["approvals", "--target", str(self.t)]), 0)
+
+    def run_apply(self, approve, base=None):
+        args = ["apply", "--target", str(self.t), "--approve", approve] + (["--base", base] if base else [])
+        return A.main(args)
+
+    def test_apply_all_changes_only_what_the_list_showed(self):
+        self.assertEqual(self.run_apply("all", self.base), 0)
+        agents = (self.t / "AGENTS.md").read_text()
+        self.assertTrue(agents.startswith("# Mine\nRules.\n"))
+        self.assertEqual(agents.count("<!-- collab:begin"), 1)
+        hook = (self.t / ".githooks/pre-commit").read_text()
+        self.assertTrue(hook.startswith("#!/bin/bash\necho mine\nexit 0\n"))
+        self.assertIn("collab-pre-commit", hook)
+        self.assertIn("merge=union", (self.t / ".gitattributes").read_text())
+        self.assertEqual(A.git(self.t, "config", "core.hooksPath").stdout.strip(), ".githooks")
+        md = (self.t / "docs/collab/adoption_approvals.md").read_text()
+        self.assertIn("STATUS: APPROVED", md)
+        self.assertIn("by Test User", md)
+
+    def test_manifest_gets_the_block_hash_and_doctor_agrees(self):
+        self.run_apply("all")
+        man = (self.t / "docs/collab/MANIFEST").read_text()
+        self.assertIn("AGENTS.md#collab-block", man)
+        r = subprocess.run([sys.executable, str(self.t / "collab" / "doctor.py")], capture_output=True, text=True, cwd=self.t)
+        self.assertIn("kit files: unchanged since install", r.stdout)
+
+    def test_skipped_items_are_left_alone_and_recorded(self):
+        self.assertEqual(self.run_apply("1.1"), 0)
+        self.assertFalse((self.t / ".gitattributes").exists())
+        self.assertEqual(A.git(self.t, "config", "core.hooksPath").stdout.strip(), "")
+        md = (self.t / "docs/collab/adoption_approvals.md").read_text()
+        self.assertIn("some items skipped", md)
+
+    def test_unknown_item_changes_nothing(self):
+        before = (self.t / "AGENTS.md").read_text()
+        self.assertEqual(self.run_apply("9.9"), 1)
+        self.assertEqual((self.t / "AGENTS.md").read_text(), before)
+
+    def test_refuses_when_files_changed_after_the_list_was_written(self):
+        (self.t / "AGENTS.md").write_text("# Mine\nRules, edited after the list.\n")
+        self.assertEqual(self.run_apply("all"), 1)
+        self.assertNotIn("collab:begin", (self.t / "AGENTS.md").read_text())
+
+    def test_needs_an_answer_and_an_existing_list(self):
+        self.assertEqual(A.main(["apply", "--target", str(self.t)]), 2)
+        (self.t / "docs/collab/adoption_approvals.md").unlink()
+        self.assertEqual(self.run_apply("all"), 1)
+
+    def test_other_hook_manager_is_not_overridden(self):
+        A.git(self.t, "config", "core.hooksPath", ".husky")
+        self.run_apply("all")
+        self.assertEqual(A.git(self.t, "config", "core.hooksPath").stdout.strip(), ".husky")
+
+    def test_rerun_after_apply_proposes_nothing_new(self):
+        self.run_apply("all")
+        p = A.build(self.t)
+        self.assertEqual([pr["path"] for pr in p.proposals], [])
+        self.assertEqual(p.conflicts, [])
 
 
 class Approvals(Repo):

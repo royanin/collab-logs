@@ -5,6 +5,7 @@
     python3 kit/tools/adopt.py inventory --target DIR [--write]           # the inventory alone; --write saves docs/collab/inventory.md
     python3 kit/tools/adopt.py install   --target DIR [--kitdir collab]   # step 2: kit-owned files only, rendered; manifest last
     python3 kit/tools/adopt.py approvals --target DIR                     # step 3: the one numbered approval list (nothing applied)
+    python3 kit/tools/adopt.py apply     --target DIR --approve all|1.1,hooks [--base REV]   # after the person answers the list
     python3 kit/tools/adopt.py check     --target DIR --base REV          # the additions-only check (11.1 rule 2)
 
 The installer never overwrites: a file it would create that already exists is either identical (skipped), a record file (relocated
@@ -270,9 +271,13 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     if not pre.exists():
         p.writes[".githooks/pre-commit"] = (pre_new.encode(), 0o755)
     elif pre.read_text() != pre_new:
-        p.proposals.append({"path": ".githooks/pre-commit", "kind": "chain",
-                            "why": "usage recording and the LOG check; chain after the existing hook, never replace it",
-                            "old": pre.read_text(), "new": pre_new})
+        add_write(p, ".githooks/collab-pre-commit", pre_new.encode(), 0o755)      # ours, beside theirs
+        old = pre.read_text()
+        call = '"$(git rev-parse --show-toplevel)/.githooks/collab-pre-commit" || exit $?'
+        if call not in old:
+            early = " NOTE: the existing hook has a top-level `exit`; place this line before it by hand." if re.search(r"^exit\b", old, re.M) else ""
+            p.proposals.append({"path": ".githooks/pre-commit", "kind": "chain", "old": old, "new": old.rstrip("\n") + "\n" + call + "\n",
+                                "why": "usage recording and the LOG check run after the existing hook, which is otherwise untouched." + early})
     # .gitignore / .gitattributes: proposals only, computed rather than assumed (F6)
     probe = [f"{p.records['usage']}/x.csv", f"{p.records['usage']}/tasks.jsonl", ".collab/x", ".claude/settings.local.json"]
     ign = [git(target, "check-ignore", "-q", f).returncode == 0 for f in probe]
@@ -400,6 +405,10 @@ def diff_text(path: str, old, new) -> str:
     return "".join(difflib.unified_diff(a, b, "a/" + path if old is not None else "/dev/null", "b/" + path))
 
 
+def proposal_hash(pr: dict) -> str:
+    return hashlib.sha256((pr["path"] + "\0" + pr["new"]).encode()).hexdigest()[:12]
+
+
 def approvals_md(target: Path, p: Plan, inv: dict) -> str:
     out = ["# Adoption approvals (kit-owned). STATUS: NOT APPROVED", "",
            "Answer once: `approve all`, or `approve 1-3, skip 2`. Nothing below has been applied. Anything not listed needs a new approval.", ""]
@@ -408,7 +417,7 @@ def approvals_md(target: Path, p: Plan, inv: dict) -> str:
     if not p.proposals:
         out.append("None needed.")
     for pr in p.proposals:
-        out += ["", f"### {n}.{p.proposals.index(pr) + 1} `{pr['path']}`: {pr['why']}", "```diff", diff_text(pr["path"], pr["old"], pr["new"]).rstrip("\n"), "```"]
+        out += ["", f"### {n}.{p.proposals.index(pr) + 1} `{pr['path']}`: {pr['why']}", f"<!-- proposal-hash:{proposal_hash(pr)} -->", "```diff", diff_text(pr["path"], pr["old"], pr["new"]).rstrip("\n"), "```"]
     n += 1
     out += ["", f"## {n}. Gate A: folders and files the backfill may read (outside the repo, or inside it beyond the docs inventory)",
             "Nothing is pre-selected. The content of anything you approve is sent to the model provider; approve the narrowest folder.", ""]
@@ -416,7 +425,7 @@ def approvals_md(target: Path, p: Plan, inv: dict) -> str:
         out.append(f"- [ ] `{path}`: {why}")
     out += ["- [ ] other (write a path, or say none): ______", "- Exclusions (paths never to read): ______", ""]
     n += 1
-    out += [f"## {n}. Hooks", f"- [ ] set `git config core.hooksPath .githooks` (git hooks: usage recording, LOG check; warn-only until `log.enforce = true`)",
+    out += [f"## {n}. Hooks (item id: hooks)", f"- [ ] set `git config core.hooksPath .githooks` (git hooks: usage recording, LOG check; warn-only until `log.enforce = true`)",
             "- [ ] Claude Code hooks in `.claude/settings.json` (Stop, SessionStart, SessionEnd); `/hooks` or a restart loads them", ""]
     n += 1
     out += [f"## {n}. Backfill budget",
@@ -427,6 +436,51 @@ def approvals_md(target: Path, p: Plan, inv: dict) -> str:
     out += [f"## {n}. Who is recorded", f"- Git user `{git_user}` and the OS user, in per-user files in the repo (counts only, never content).",
             "- Anyone who later joins can see what is recorded about them and opt out (DESIGN 7.1).", ""]
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- apply (step 3: after the person's answer)
+def apply_approved(target: Path, p: Plan, approve: str, who: str, when: str) -> tuple:
+    """Apply only the touch points the person approved, exactly as shown in the list. Returns (rc, messages, applied paths)."""
+    md = target / "docs" / "collab" / "adoption_approvals.md"
+    if not md.exists():
+        return 1, ["no docs/collab/adoption_approvals.md: run `approvals` first"], []
+    text = md.read_text()
+    ids = {f"1.{i + 1}": pr for i, pr in enumerate(p.proposals)}
+    want = set(ids) | {"hooks"} if approve.strip() == "all" else {x.strip() for x in approve.split(",") if x.strip()}
+    unknown = want - set(ids) - {"hooks"}
+    if unknown:
+        return 1, [f"unknown item(s): {', '.join(sorted(unknown))}; known: {', '.join(sorted(ids) + ['hooks'])}"], []
+    for i in sorted(want & set(ids)):
+        if f"proposal-hash:{proposal_hash(ids[i])}" not in text:
+            return 1, [f"item {i} ({ids[i]['path']}) is not what the approval list showed (the files changed since); regenerate the list"], []
+    msgs, applied = [], []
+    for i in sorted(want & set(ids)):
+        pr = ids[i]
+        dest = target / pr["path"]
+        mode = dest.stat().st_mode & 0o777 if dest.exists() else 0o644
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(pr["new"])
+        os.chmod(dest, mode)
+        applied.append(pr["path"])
+        msgs.append(f"applied {i} {pr['path']}")
+    if "hooks" in want:
+        cur = git(target, "config", "core.hooksPath").stdout.strip()
+        if cur in ("", ".githooks"):
+            git(target, "config", "core.hooksPath", ".githooks")
+            msgs.append("set core.hooksPath .githooks")
+        else:
+            msgs.append(f"left core.hooksPath as {cur!r}: another hook manager is in use; chain by hand")
+    agents = target / "AGENTS.md"
+    man = target / "docs" / "collab" / "MANIFEST"
+    if "AGENTS.md" in applied and man.exists():
+        lines = [l for l in man.read_text().splitlines() if not l.endswith("  AGENTS.md#collab-block")]
+        lines.append(f"{hashlib.sha256(BLOCK_RE.search(agents.read_text()).group(0).encode()).hexdigest()}  AGENTS.md#collab-block")
+        man.write_text("\n".join(lines) + "\n")
+    skipped = sorted(set(ids) - want)
+    text = text.replace("STATUS: NOT APPROVED", "STATUS: APPROVED" + (" (some items skipped)" if skipped else ""), 1)
+    text += (f"\n## Answer\n- approved: {', '.join(sorted(want))}\n- skipped: {', '.join(skipped) or 'none'}\n- by {who} at {when}\n")
+    md.write_text(text)
+    return 0, msgs, applied
 
 
 # ---------------------------------------------------------------- command line
@@ -442,13 +496,14 @@ def report(p: Plan) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["plan", "inventory", "install", "approvals", "check"])
+    ap.add_argument("cmd", choices=["plan", "inventory", "install", "approvals", "apply", "check"])
     ap.add_argument("--target", required=True)
     ap.add_argument("--kitdir", default=DEFAULT_KITDIR)
     ap.add_argument("--project", default="")
     ap.add_argument("--status", default="in-progress", choices=["pending", "in-progress", "done"])
     ap.add_argument("--base", default="HEAD")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--approve", default="", help="apply: 'all', or item ids from the list, e.g. 1.1,1.3,hooks")
     a = ap.parse_args(argv)
     target = Path(a.target).resolve()
     if not target.is_dir():
@@ -488,6 +543,18 @@ def main(argv=None) -> int:
         dest.write_text(approvals_md(target, p, inventory(target)))
         print(f"wrote {dest.relative_to(target)} ({len(p.proposals)} touch-point proposals)")
         return 0
+    if a.cmd == "apply":
+        if not a.approve:
+            print("say what was approved: --approve all | --approve 1.1,hooks", file=sys.stderr)
+            return 2
+        who = git(target, "config", "user.name").stdout.strip() or os.environ.get("USER", "unknown")
+        rc, msgs, applied = apply_approved(target, p, a.approve, who, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
+        print("\n".join(msgs))
+        if rc == 0 and a.base != "HEAD":
+            bad = additions_only(target, a.base, allowed=tuple(applied))
+            print("additions only (apart from the approved touch points): " + ("OK" if not bad else "NO\n  " + "\n  ".join(bad)))
+            rc = 1 if bad else 0
+        return rc
     base = git(target, "rev-parse", "HEAD").stdout.strip()
     if git(target, "status", "--porcelain", "-uno").stdout.strip():
         print("tracked files have uncommitted changes; commit or stash them first (step 0)", file=sys.stderr)
