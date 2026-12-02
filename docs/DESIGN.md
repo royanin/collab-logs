@@ -554,6 +554,10 @@ The backfill is scored against the key (area, title, grouping), and the demo sho
 doc tree in authority order, and a **task page** joining the LOG row, task doc, commits carrying `task:<slug>`,
 and usage. `collab view --export dir/` writes the same pages as static HTML for sharing. The task slug is the join key.
 
+**Built 2026-12-02 (read-only part, `kit/tools/view.py`, 21 tests).** Pages: overview (what needs attention: adoption status, hook errors, share of
+`unassigned` usage, `inferred` rows), LOG with filters, queue (rendered as written), tasks, a page per task slug, usage by six groupings, document tree.
+Checked on the rehearsal clone and in headless Chrome (desktop, 500 px, forced dark). Findings from that run: `docs/notes/2026-12-02_rehearsal2.md` (U1 to U6). Not yet: consent pages, a table-only queue view, usage over time, the `--open` flow tested in a real browser session.
+
 **Scope and phasing (Q13, section 15).** Phase 1b (with the demos, after `adopt` in 1a) ships the read-only pages above. Phase 2, with the backfill, adds
 consent pages: Gate A (folders to read), Gate B (line-by-line include/exclude of drafts and outside sessions), retrofit diff
 approval and the one-shot approval list. Each consent page ends in a plain preview of exactly what will be written, and
