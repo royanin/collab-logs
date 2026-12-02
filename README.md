@@ -13,6 +13,8 @@ model, effort, user; counts only). Grew out of an earlier data-pipeline project 
 | [`kit/`](kit/) | What people install: tools, hooks, templates, protocol, kit tests | Never refers to `demos/` or `plan/` |
 | [`demos/`](demos/) | Recipes that generate small demo repos (not built yet) | Inputs only; demo runs live outside this repo |
 | [`docs/`](docs/) | Design and reference docs about the kit | Edited on purpose, not appended to |
-| `plan/` (step 2) | This repo's own LOG, queue, task docs and usage ledger | Created when the repo adopts its own kit |
+| `plan/` (not yet) | This repo's own LOG, queue, task docs and usage ledger | Created when the repo adopts its own kit (after the rehearsal and the `adopt` build) |
+
+**Resuming work?** Read [`docs/notes/RESUME.md`](docs/notes/RESUME.md) first.
 
 Run the kit's tests: `cd kit && python3 -m unittest discover -s tests`.

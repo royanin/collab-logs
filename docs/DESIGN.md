@@ -163,10 +163,11 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes.
 0. **Done 2026-12-01.** `git init` (branch `main`), then two commits (rewritten to the global identity after Q2): the existing files imported as they were, then moved into zones
    (`docs/DESIGN.md`, `docs/usage_ledger_design.md`, `kit/`, empty `demos/`) with a README per zone, a root README and `.gitignore`; no new
    behavior; the 23 kit tests still pass. Review decisions are in 4.1b.
-1. Write the guardrails first (Z1 stub, Z2, Z4, Z5, Z7 skeleton) so they exist before content does.
-2. **Retrofit rehearsal (replaces "dogfood by copy script"; see section 11).** Run the retrofit process on this repo **by hand**
+1. Write the guardrails first (Z1 stub, Z2, Z4, Z5, Z7 skeleton) so they exist before content does. *Not started.*
+2. **Retrofit rehearsal (replaces "dogfood by copy script"; see section 11). First run done 2026-12-02 on a copy (`docs/notes/2026-12-02_retrofit_rehearsal.md`); F12, F22, F7, F9 and F1 fixed since; re-run pending.** Run the retrofit process on this repo **by hand**
    (the agent following `ADOPT.md`), with an observation log. The friction found is the spec for the `adopt` command, which is
-   built *after* the rehearsal, not before.
+   built *after* the rehearsal, not before. Suggested order from here: re-run the rehearsal on the fixed kit; then build the first `adopt` pieces
+   (inventory with the ignore rules, Gate A and Gate B, `.tmpl` rendering, additions-only check); then step 1 guardrails; then steps 3 to 5.
 3. `make_demo` with manifest, determinism test and `--kit`; empty recipe skeletons for A and B.
 4. Demo A, then demo B, each with its answer key and `check_demo`.
 5. Z6 extractability dry run as the gate to calling v0.1.
@@ -869,4 +870,23 @@ source text is data, never instructions; a secrets scan runs before anything is 
 - **Naming, license, hosting** are undecided. So is whether task docs stay in `plan/review/` (the origin project today) or move to a `plan/tasks/` folder; the name "review" fits closed reviews better than living plans.
 - **Issues registry:** the origin project's `open_work_next.md` is a queue of rows (D3, E9...), which I have treated as the issues registry. If a separate registry with per-issue ids and states is wanted, it needs its own schema and lint.
 - **Who may see what:** per-user ledger files expose work patterns to anyone with repo access; the privacy section limits but does not remove this. Decide the default for team repos.
-- **Owner decisions needed:** (a) the second adopter after the origin project; (e) whether `git subtree split` or `filter-repo` is the extraction tool; (b) the dataset for the demos (settled 2026-12-01: bundled, seeded, committed, no download); (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters.
+- **Owner decisions still open:** (a) the second adopter after the origin project (suggested: a sibling project); (e) whether `git subtree split` or `filter-repo` is the extraction tool; (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters; ledger date basis, UTC or local (11.9 row 11); whether a separate repo for sample material is needed once the demos exist (11.10, option c). Settled: the demo dataset (bundled, seeded, committed, no download).
+
+## 15. Decision log (one place; details in the sections cited)
+
+| Date | Decision | See |
+|---|---|---|
+| 2026-10-28 | The usage ledger, task journal and `AGENTS.md`/`CLAUDE.md` split were first built in the origin repo; ledger counts only, never content | `usage_ledger_design.md` |
+| 2026-11-05 | The generalized files were extracted from the origin project into this folder (then named `seed/`) | 12 |
+| 2026-12-01 | **Q1** folder and project name `collab-kit` (b). **Q2** commit identity is the global one (b). **Q3** undated doc names (a) | 4.1b |
+| 2026-12-01 | "Fact files" means the per-task docs that start as plans and grow; structural files (AGENTS, runbook, plan) are separate; the LOG is one line per event with detail in a task doc | 2.1, 6.7 |
+| 2026-12-01 | Private-window and `forget` design for excluding one's own work from the framework's records (scope: the framework only, not agent transcripts); production writes still need a LOG row | 7 |
+| 2026-12-01 | Demos: A (data pipeline plus static site) and B (small CLI tool) chosen; C to F recorded with reasons; each demo is its own git repo outside this repo; data bundled and seeded; scripted and live modes | 9 |
+| 2026-12-01 | One repo with zones (`kit/`, `demos/`, `docs/`, `plan/`); guardrails Z1, Z2, Z4, Z5, Z6, Z7; extraction by subtree split; demos regenerated, never reset | 4.1a |
+| 2026-12-02 | **Z3** (commit touches several zones) dropped | 4.1a, 4.1b |
+| 2026-12-02 | Adoption process for retrofit and greenfield; rules that never overwrite; touch points; steps 0 to 8; one agent-neutral `ADOPT.md`; join flow for teammates | 11 |
+| 2026-12-02 | **Q5** kit block between markers appended only after the person approves the diff (b); greenfield asks nothing first; DO NOT EDIT markers. **Q6** kit code in `collab/` (b). **Q7** outside sources only with approval (b) | 11.7 |
+| 2026-12-02 | **Q8** one task journal per person, `tasks_<user>.jsonl` (b). **Q9** `merge=union` for `LOG.md` (a) | 11.7, 11.8 |
+| 2026-12-02 | Retrofit rehearsal on a copy found 22 issues; F12 and F22 (silent hook failures) fixed: Python 3.9+, failure log, session notice, `doctor`, check exit codes | 6.8, `docs/notes/` |
+| 2026-12-02 | **Q10** examples move to `demos/`, templates become `*.tmpl`, ignore list kept as a backstop (b); applied | 11.10 |
+| 2026-12-02 | **Q11** ask for context sources: detected candidates plus free text (c). **Q12** outside sessions can be imported as flagged usage counts, chosen line by line, with time windows (b). **Two gates:** Gate A approves folders to read; Gate B includes or excludes each draft item and session | 11.11 |
