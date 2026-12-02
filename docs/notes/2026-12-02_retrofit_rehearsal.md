@@ -30,8 +30,8 @@ Where to look in the copy:
 | F12, F22 (critical): the hooks' `python3` was the system 3.9 with no `tomllib`; the ledger step failed silently and the LOG check printed an empty warning | **Fixed 2026-12-02** (kit: Python 3.9+ support, failure log, session notice, `doctor`, check exit codes; 12 new tests, one of which caught an invalid-JSON bug in the new session notice) |
 | F7 (high): the AGENTS template did not fit the Q5 design | Fixed: split into `agents_project.md` and `agents_block.md` |
 | F9 (high): the block pointed to `ADOPT.md`, which did not exist | Fixed in the kit (`templates/ADOPT.md`); the installer step that copies it is not built |
-| F1 (high): sample files look like project records | Mitigated by instruction and `[inventory] ignore`; physical separation is a thinking point (Q10, DESIGN 11.10) |
-| F15 (high): history before the first commit cannot be recovered | Open: backfill needs a "before this repo" source or an explicit origin row |
+| F1 (high): sample files look like project records | **Fixed 2026-12-02** (Q10 b): the example moved to `demos/examples/`, templates renamed `*.tmpl`, ignore list kept as a backstop |
+| F15 (high): history before the first commit cannot be recovered | Designed 2026-12-02 (DESIGN 11.11, Q11 c and Q12 b): ask for context sources and let the person choose outside sessions line by line; not built |
 | F2, F3, F4, F5, F6, F8, F13, F14, F16 to F21 | Open or informational; see the findings table |
 
 ## What this changes

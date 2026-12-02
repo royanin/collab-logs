@@ -252,7 +252,7 @@ class Config(unittest.TestCase):
                          ("ops/usage", "plan/LOG.md", True, 150))
 
     def test_shipped_template_parses_with_either_reader(self):
-        text = (Path(__file__).parent.parent / "templates/collab.toml").read_text()
+        text = (Path(__file__).parent.parent / "templates/collab.toml.tmpl").read_text()
         mini = K._loads_minimal(text)
         self.assertEqual((mini["collab_version"], mini["log"]["enforce"], mini["inventory"]["ignore"][0]), ("0.1", False, "**/templates/**"))
         if K._tomllib:

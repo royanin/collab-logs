@@ -19,16 +19,18 @@ Kit files use the literal `tools/`; the installer rewrites it to the kit directo
 | `hooks/session_notice.sh` | `.claude/hooks/` | Claude SessionStart hook: reports earlier hook errors at the start of a session |
 | `claude/settings.json` | `.claude/settings.json` | SessionStart, Stop and SessionEnd hook wiring |
 | `githooks/pre-commit` | `.githooks/pre-commit` | Records usage, stages the ledger, warns or blocks on a missing LOG row; a step that cannot run is reported and logged, never silent |
-| `templates/collab.toml` | `collab.toml` | Project settings (what counts as a production write, record paths, enforce) |
-| `templates/agents_project.md`, `CLAUDE.md` | root | Project-owned sections: fill the `<...>` placeholders |
-| `templates/agents_block.md` | inside `AGENTS.md`, between its markers | Kit-owned 15-line block (replaced on upgrade); carries the rule not to read sample material |
-| `templates/ADOPT.md` | `docs/collab/ADOPT.md` | Agent-neutral adoption runbook (retrofit, greenfield, join) |
-| `templates/PROTOCOL.md` | `docs/collab/PROTOCOL.md` | Framework-owned rules (replaced on upgrade) |
-| `templates/LOG.md`, `open_work_next.md` | `plan/` | Empty index and queue with the conventions that stop format drift |
-| `templates/task_doc.template.md` | `docs/collab/task_doc.template.md` | The task doc (a.k.a. fact file) skeleton, plan first |
+| `templates/collab.toml.tmpl` | `collab.toml` | Project settings (what counts as a production write, record paths, enforce) |
+| `templates/agents_project.md.tmpl`, `CLAUDE.md.tmpl` | root `AGENTS.md`, `CLAUDE.md` | Project-owned sections: fill the `<...>` placeholders |
+| `templates/agents_block.md.tmpl` | inside `AGENTS.md`, between its markers | Kit-owned 15-line block (replaced on upgrade); carries the rule not to read sample material |
+| `templates/ADOPT.md.tmpl` | `docs/collab/ADOPT.md` | Agent-neutral adoption runbook (retrofit, greenfield, join) |
+| `templates/PROTOCOL.md.tmpl` | `docs/collab/PROTOCOL.md` | Framework-owned rules (replaced on upgrade) |
+| `templates/LOG.md.tmpl`, `open_work_next.md.tmpl` | `plan/LOG.md`, `plan/open_work_next.md` | Empty index and queue with the conventions that stop format drift |
+| `templates/task_doc.md.tmpl` | `docs/collab/task_doc.template.md` | The task doc (a.k.a. fact file) skeleton, plan first |
 | `templates/gitignore.snippet` | append to `.gitignore` | Keeps the ledger committed and local files local |
-| `examples/task_doc_example.md` | reference only | A worked task doc with invented content, showing its life from plan to close |
 | `tests/test_collab.py` | `tests/` | 35 tests, run on Python 3.9 and 3.12 (includes the real shell hooks in a throwaway git repo) |
+
+**Templates are `*.tmpl`** so a scan for `*.md` never mistakes them for a project's records; the installer renders each one and drops the suffix
+(`task_doc.md.tmpl` is installed as `docs/collab/task_doc.template.md`). The worked task-doc example lives with the demos: `demos/examples/task_doc_example.md`.
 
 Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid-session need `/hooks` or a restart.
 

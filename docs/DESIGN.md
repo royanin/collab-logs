@@ -611,6 +611,7 @@ Who does each step: **T** = tool (deterministic, no tokens), **A** = agent (Clau
 answers once ("approve all", or "approve 1-6, skip 4"). Every item names exactly what it covers:
 1. the touch-point diffs (11.2), each shown as a diff;
 2. outside folders or transcripts the backfill may read (11.4), with their paths, including any the person names when asked for context sources (11.11);
+   and, separately, outside sessions to import as usage counts, one line each (include, exclude, or a time window; 11.11, Q12);
 3. the hooks to chain or install;
 4. the backfill budget (estimated tokens, `--since` window), including a plain note that **diffs and transcript text are sent to the
    model provider**;
@@ -741,7 +742,7 @@ live only on one machine.
 classifies documents or rebuilds history by path would take them for this project's records (finding F1). It bites hardest in a repo that ships the
 kit, like this one, but any project with sample docs can have it. Demo *runs* are already outside the repo (4.1a); the question is the rest.
 
-**What is actually there today:** one example (`kit/examples/task_doc_example.md`), eleven templates the installer needs (`kit/templates/`), and an
+**What was there when this was decided:** one example (`kit/examples/task_doc_example.md`), eleven templates the installer needs (`kit/templates/`), and an
 empty `demos/`. So the decision moves very little now and sets the rule for what is added later.
 
 **Done already (mitigation, 2026-12-02):** `collab.toml` `[inventory] ignore` (default `**/templates/**`, `**/examples/**`, `demos/**`) and the rule in the
@@ -764,7 +765,9 @@ This depends on the agent obeying the instruction.
 **Which rehearsal findings this resolves.** F1 (samples taken for records): resolved by b structurally, and by c completely. F5 (installed copy duplicates
 the kit source in a self-hosting repo): not affected; it needs guardrail Z5 either way. F15 (history before the first commit): not affected; see 11.11.
 
-**Status: Q10 open.** Needs a choice between a, b and c.
+**Decision: b** (2026-12-02), applied the same day: `kit/examples/task_doc_example.md` moved to `demos/examples/`; every template in `kit/templates/` is now a
+`*.tmpl` file (`task_doc.md.tmpl` installs as `docs/collab/task_doc.template.md`); the ignore list stays as a backstop. Option c (a separate repo) is
+revisited when demos A and B exist, since `demos/` is already the unit that would move.
 
 ### 11.11 Context sources: asking the person what to read about the past (Q11 and Q12, open)
 
@@ -787,19 +790,32 @@ anything is committed; the person reviews every draft (step 6).
 - **The usage ledger:** only from agent transcripts, and only for counts. Notes and memory files carry no usage. Transcripts of sessions launched *outside* the
   project are not counted by the scope rule (6.4), so including them is a separate decision, Q12.
 
-**Q11. How should the adoption ask for context sources?**
+**Q11. How should the adoption ask for context sources?** **Decision: c** (2026-12-02): detected candidates with nothing pre-selected, plus a free-text line for any other folder or file.
 | Option | Pros | Cons |
 |---|---|---|
 | a. A free-text line in the approval list: "name any paths" | Simplest; nothing to detect | The person may not remember what exists |
 | b. The agent lists detected candidates (by name and date) with check boxes, no free text | Prompts memory; fast to approve | Misses unusual locations; detection code to maintain |
 | c. Both: detected candidates, none pre-selected, plus a free-text line (**my recommendation**) | Best recall, and nothing is read without a choice | Slightly longer approval list |
 
-**Q12. May transcripts of sessions launched outside the project become ledger rows?** (This repo's design work happened in sessions launched from the origin folder.)
+**Q12. May transcripts of sessions launched outside the project become ledger rows?** **Decision: b** (2026-12-02), with the person choosing line by line, as set out below. (This repo's design work happened in sessions launched from the origin folder.)
 | Option | Pros | Cons |
 |---|---|---|
 | a. Never: outside transcripts feed history drafts only, not usage | Keeps the scope rule absolute | The project's early cost and effort stay invisible |
 | b. Optional import, counts only, into a clearly separate file (`<month>_<user>_imported.csv`) with an `imported` flag, after the person confirms which sessions belong to this project (**my recommendation**) | Early usage becomes visible without mixing it with launched-here usage; the person's confirmation fixes the "one session spans several projects" problem | One more approval and a second file; per-session confirmation takes effort |
 | c. Treat them like any other session | No new code | A session that worked on other projects inflates this project's usage: the leak the scope rule exists to prevent |
+
+**How the Q12 import works (the person chooses every line)**
+- The approval list shows one row per candidate session, from metadata only (never content): date, working directory, number of calls, model, first and last
+  time. Where the session's own project kept a task journal, the row also shows the task active at the time (for example the origin journal's
+  `2026-11-05-collab-seed-extraction`), so the person can tell which sessions were about this project.
+- Per row the person picks **include**, **exclude** or **include only a time window**. A session that served several projects is therefore not all-or-nothing:
+  the ledger already attributes every call by its timestamp (6.1), so a window simply selects the calls inside it.
+- **Why a separate, flagged file even though the person chooses.** Choosing prevents the mess of counting the wrong sessions. The flag still earns its place
+  for three other reasons: provenance (these rows were reconstructed after the fact, from transcripts that may be partial or already purged, not recorded
+  live); reversibility (the imported file can be deleted and regenerated without touching live data); and honest reports (live and imported totals can be shown
+  apart). Reports include imported rows and mark them (`src = live | imported`), with `--live-only` to leave them out.
+- **Counting is done locally by the tool, not by a model.** Extracting counts needs no model call, so no content is sent to the provider for the ledger import.
+  The "content is sent to the model provider" warning applies to history drafting from notes, memory and transcripts (11.11), a separate approval item.
 
 ## 12. Source material from the origin project and where it landed
 
@@ -813,9 +829,9 @@ anything is committed; the person reviews every draft (step 6).
 | `.claude/hooks/log_reminder.sh`, `.claude/settings.json` | `hooks/log_reminder.sh`, `claude/settings.json` | `hooks/`, `templates/` | Calls the Python check |
 | `.githooks/pre-commit` | `githooks/pre-commit` | `templates/githooks/` | Warn or block by `log.enforce` |
 | `qa/test_usage_ledger.py` (6 tests) | `tests/test_collab.py` (23 tests) | `tests/unit/` | Fixtures inline; scope, task-doc and log-check cases added |
-| `AGENTS.md`, `CLAUDE.md` | `templates/AGENTS.md`, `templates/CLAUDE.md` | same | Project facts become placeholders; protocol is linked |
-| `plan/LOG.md` conventions block | `templates/LOG.md`, `templates/PROTOCOL.md` | same | the origin project incidents removed |
-| `plan/review/2026-10-26_first_live_incremental_run.md` | `examples/task_doc_example.md` | the worked example | Rewritten with invented content; plan-first sections |
+| `AGENTS.md`, `CLAUDE.md` | `templates/agents_project.md.tmpl`, `agents_block.md.tmpl`, `CLAUDE.md.tmpl` | same | Project facts become placeholders; protocol is linked |
+| `plan/LOG.md` conventions block | `templates/LOG.md.tmpl`, `templates/PROTOCOL.md.tmpl` | same | the origin project incidents removed |
+| `plan/review/2026-10-26_first_live_incremental_run.md` | `demos/examples/task_doc_example.md` | the worked example | Rewritten with invented content; plan-first sections |
 | `.gitignore` negations for `plan/usage` | `templates/gitignore.snippet` | same | Check-ignore step still to add to `init` |
 | `plan/review/2026-10-28_usage_ledger.md` | `docs/usage_ledger_design.md` | merged into this doc | Banner added; content not yet merged |
 
