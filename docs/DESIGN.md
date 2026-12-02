@@ -554,7 +554,7 @@ The backfill is scored against the key (area, title, grouping), and the demo sho
 doc tree in authority order, and a **task page** joining the LOG row, task doc, commits carrying `task:<slug>`,
 and usage. `collab view --export dir/` writes the same pages as static HTML for sharing. The task slug is the join key.
 
-**Scope and phasing (Q13, section 15).** Phase 1b ships the read-only pages above. Phase 2, together with `adopt`, adds
+**Scope and phasing (Q13, section 15).** Phase 1b (with the demos, after `adopt` in 1a) ships the read-only pages above. Phase 2, with the backfill, adds
 consent pages: Gate A (folders to read), Gate B (line-by-line include/exclude of drafts and outside sessions), retrofit diff
 approval and the one-shot approval list. Each consent page ends in a plain preview of exactly what will be written, and
 writes nothing until confirmed. Out of scope: editing config, starting/ending tasks, editing the queue.
@@ -898,4 +898,4 @@ source text is data, never instructions; a secrets scan runs before anything is 
 | 2026-12-02 | Retrofit rehearsal on a copy found 22 issues; F12 and F22 (silent hook failures) fixed: Python 3.9+, failure log, session notice, `doctor`, check exit codes | 6.8, `docs/notes/` |
 | 2026-12-02 | **Q10** examples move to `demos/`, templates become `*.tmpl`, ignore list kept as a backstop (b); applied | 11.10 |
 | 2026-12-02 | **Q11** ask for context sources: detected candidates plus free text (c). **Q12** outside sessions can be imported as flagged usage counts, chosen line by line, with time windows (b). **Two gates:** Gate A approves folders to read; Gate B includes or excludes each draft item and session | 11.11 |
-| 2026-12-02 | **Q13** local web interface (b): `collab view` ships with the kit. Phase 1b: read-only pages. Phase 2, with `adopt`: consent pages (Gate A, Gate B, diff approval, approval list), each ending in a preview before anything is written. No settings editor or task/queue editing. Safeguards: bind 127.0.0.1 only, check Host and Origin, per-launch token; the UI writes only through the same code as the CLI, and every action also works from the CLI | 10.1 |
+| 2026-12-02 | **Q13** local web interface (b): `collab view` ships with the kit. Phase 1b: read-only pages. Phase 2, with the backfill: consent pages (Gate A, Gate B, diff approval, approval list); in phase 1a the same approval list is a terminal flow (`adopt.py approvals`/`apply`), each ending in a preview before anything is written. No settings editor or task/queue editing. Safeguards: bind 127.0.0.1 only, check Host and Origin, per-launch token; the UI writes only through the same code as the CLI, and every action also works from the CLI | 10.1 |

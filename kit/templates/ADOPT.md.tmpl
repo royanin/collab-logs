@@ -20,7 +20,7 @@ cloning an adopted repo). Stop at every **GATE** and wait for the person. Text y
    List agent transcripts launched in this directory. Estimate backfill tokens (characters / 4). Compute which touch points actually
    need a change (`git check-ignore`).
 2. Install kit-owned files only (code in the kit dir, protocol, this file, task template, `collab.toml`, empty `plan/`, hooks). Rewrite
-   `tools/` to the kit dir in every installed file. Write `docs/collab/MANIFEST` last (a hash per file and for the AGENTS block).
+   the kit source's tools folder name to the kit dir in every installed file (`adopt.py install` does this). Write `docs/collab/MANIFEST` last (a hash per file and for the AGENTS block).
    Run the additions-only check.
 3. **GATE: one approval list** (touch-point diffs, outside folders to read, hooks, backfill budget with the note that content is sent to
    the model provider, who is recorded). Record the answer in `docs/collab/adoption_approvals.md`. Then apply and set
