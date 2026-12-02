@@ -136,19 +136,19 @@ inside them.
 |---|---|---|
 | Z1 | `make_demo` rejects an output path inside the repo | Demo runs leaking into the kit's ledger and scope |
 | Z2 | A kit test fails if any file in `kit/` mentions `demos/` or `plan/` (except documented defaults) | The kit growing a hidden dependency on this repo |
-| Z3 | Commit warning when one commit touches more than one of `kit/`, `demos/`, `docs/` (records under `plan/` may accompany) | History that cannot be split later |
+| ~~Z3~~ | *Dropped 2026-12-02.* Was: warn when one commit touches several zones. Too strict for what it protects (almost every kit change also edits `docs/`), and a mixed commit does not break `git subtree split`; it only makes the split history less tidy. Z6 would show any real damage | n/a |
 | Z4 | Lint and the LOG check read only `collab.toml` paths and ignore `demos/**` and `kit/templates/**` | Example rows being mistaken for real ones |
 | Z5 | Installed copy equals `kit/` source (symlinks do not work: tools find the root as the parent of `tools/`) | Dogfooded copy drifting |
 | Z6 | **Extractability dry run:** `git subtree split --prefix=kit` into a temp branch, run the kit tests there, generate demo A with `--kit` pointing at it | The one-repo choice becoming irreversible |
 | Z7 | Generate each demo twice; the two trees must be identical | Demos that cannot be redone reliably |
 
 **Extracting later.** If findings say the layout is wrong, the cut lines already exist: `kit/` and `demos/` have one-way
-dependencies (demos depend on the kit, never the reverse), commits mostly touch one zone (Z3), and records carry the `area` tag.
+dependencies (demos depend on the kit, never the reverse), and records carry the `area` tag.
 `git subtree split` or `git filter-repo --subdirectory-filter` then yields a clean kit history, and `grep` on `area` splits the
 LOG and the ledger. Z6 proves this works, and is run at each phase end, not only when needed.
 
 **Signals to split into separate repos:** the kit gets an outside adopter and needs releases; recipes change faster than the
-kit and the history gets noisy; CI time for demos starts to slow kit changes; the zone rules (Z3) are being fought, not followed.
+kit and the history gets noisy; CI time for demos starts to slow kit changes.
 
 **Alternatives considered**
 | Option | Verdict |
@@ -162,8 +162,10 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes; th
 0. **Done 2026-12-01.** `git init` (branch `main`), then two commits (rewritten to the global identity after Q2): the existing files imported as they were, then moved into zones
    (`docs/DESIGN.md`, `docs/usage_ledger_design.md`, `kit/`, empty `demos/`) with a README per zone, a root README and `.gitignore`; no new
    behavior; the 23 kit tests still pass. Review decisions are in 4.1b.
-1. Write the guardrails first (Z1 stub, Z2, Z3, Z4, Z5, Z7 skeleton) so they exist before content does.
-2. Dogfood: install the kit into the repo's own root by the copy script; first task doc, LOG rows, ledger run.
+1. Write the guardrails first (Z1 stub, Z2, Z4, Z5, Z7 skeleton) so they exist before content does.
+2. **Retrofit rehearsal (replaces "dogfood by copy script"; see section 11).** Run the retrofit process on this repo **by hand**
+   (the agent following `ADOPT.md`), with an observation log. The friction found is the spec for the `adopt` command, which is
+   built *after* the rehearsal, not before.
 3. `make_demo` with manifest, determinism test and `--kit`; empty recipe skeletons for A and B.
 4. Demo A, then demo B, each with its answer key and `check_demo`.
 5. Z6 extractability dry run as the gate to calling v0.1.
@@ -201,18 +203,13 @@ unpushed). Ledger files for this repo will be named after the global `user.name`
 | c. `DESIGN.md` plus dated snapshots in `docs/history/` | Stable name and visible history | More files to keep in sync; git already holds the history |
 **Decision: a.**
 
-**Q4. How strict is guardrail Z3** (a commit touching more than one of `kit/`, `demos/`, `docs/`)?
-| Option | Pros | Cons |
-|---|---|---|
-| a. Warn only | Never blocks legitimate cross-zone changes | Easy to ignore, so splits get messier over time |
-| b. Block | Keeps history cleanly splittable | Annoying when a change really spans zones; needs an override |
-| c. Warn now, block when `enforce = true` (same pattern as `log.enforce`) | Soft start, hard later, one familiar switch | Two modes to document |
-**What this guards against.** The plan lets us split the repo later by folder (`kit/` into its own repo, say). A split keeps each
-commit's changes to the chosen folder and drops the rest. A commit that changes both `kit/` and `demos/` would be cut in half: the
-kit side would lose the change that explained it, and its message would talk about files that are gone. Z3 notices a commit that
-touches more than one zone, so the habit is one change per zone per commit (for example, change a kit tool in one commit, then
-update the demo that uses it in the next). Records in `plan/` and doc edits may accompany any commit and are not counted.
-**Decision: c.** Z3 warns while `enforce = false` and blocks once it is switched on. (Which extraction tool to use, `git subtree split` or `filter-repo`, is deferred until we split.)
+**Q4. How strict is guardrail Z3** (a commit touching more than one zone)?
+**Decision (revised 2026-12-02): drop Z3 altogether.** First answered "c, warn then block" on 2026-12-01, then reversed after the
+review: the row counted `docs/`, which changes with nearly every kit change, and a mixed commit does not break a split (`git subtree
+split` keeps the part of the commit under the chosen folder). The extractability dry run (Z6) is the real test. Which extraction tool
+to use, `git subtree split` or `filter-repo`, is deferred until we split.
+
+**Q5 to Q7 (adoption process, 2026-12-02)** are in section 11.
 
 ### 4.2 What an adopting project gets
 
@@ -437,7 +434,7 @@ Render fixtures to static HTML; snapshot-compare; check that every link and `tas
 - [ ] The demo (section 9) runs end to end, scripted, with no live agent.
 
 ### 8.7 Repo hygiene tests (the guardrails in 4.1a)
-Z2, Z5 and Z7 run with the kit tests. Z1 and Z4 are unit tests of `make_demo` and the lint paths. Z3 is a commit warning.
+Z2, Z5 and Z7 run with the kit tests. Z1 and Z4 are unit tests of `make_demo` and the lint paths. (Z3 was dropped.)
 Z6 is a script run at each phase end and before any tag.
 
 ## 9. Example project and demo
@@ -553,12 +550,103 @@ and usage. `collab view --export dir/` writes the same pages as static HTML for 
 Controls: a cost estimate before running, a `--since` window, per-commit caching, and a plain statement that
 decisions and dead ends are not recoverable from git.
 
-## 11. Adoption paths
-- **Greenfield:** `collab init` asks ~5 questions (project name, production-write definition, data location, agents,
-  user name source) and renders the files, sets `core.hooksPath`, runs `doctor`.
-- **Existing project:** `collab init --adopt` never overwrites; it writes missing files, merges `.gitignore` and
-  hook settings, and starts in **warn-only** mode. A flag (`enforce = true`) turns blocking on after a trial period.
-  The the origin project repo is the first adoption test; a sibling project is the second, to flush out anything still origin-specific.
+## 11. Adoption: greenfield and retrofit
+
+The kit must work in two modes: **greenfield** (start a project with it) and **retrofit** (add it to a project that already has
+history, docs, hooks and habits). Retrofit is the harder case and the one this repo uses on itself, so the process is designed for
+it, and greenfield is the same process with the history steps skipped.
+
+### 11.1 Rules that hold in both modes
+1. **Never overwrite or silently edit a file the project owns**, `.md` or otherwise. The kit writes only files it owns, in names
+   that do not collide; anything else is a *proposal* shown as a diff and applied only after a person approves it.
+2. **A hard check:** after install, `git diff --name-status` against the starting commit must show only additions (`A`), except
+   for the listed touch points the person approved. Any `M` or `D` fails the install.
+3. **Read, don't replace.** Existing docs that look like records (a `CHANGELOG`, a `docs/plan.md`, a `TODO`, an existing
+   `AGENTS.md`/`CLAUDE.md`, even duplicates of what the kit would create) are inventoried and treated as **sources** the agent reads;
+   they never block the install and are never merged by machine.
+4. **Collision means relocate, not overwrite.** If a kit default path exists (`plan/LOG.md`, `tools/`), the installer picks another
+   location, records it in `collab.toml`, and says so.
+5. **Everything is on a branch** (`collab/adopt`), in small commits, so the whole adoption can be reviewed or discarded.
+6. **Warn-only first.** Hooks start with `enforce = false`; the person turns blocking on later.
+7. **Inferred is labeled.** Anything reconstructed rather than recorded carries `source: inferred` until a person confirms it.
+
+### 11.2 The touch points (the only places an install may change an existing file)
+| Touch point | Why | How it is handled |
+|---|---|---|
+| `AGENTS.md` / `CLAUDE.md` | Agents must learn the protocol | See Q5; additive block only, after the person approves the shown diff |
+| `.gitignore` | Keep the ledger committed and local files local | Proposed diff; applied on approval |
+| `.claude/settings.json` | Stop and SessionEnd hooks | Merged into the existing JSON, existing entries preserved, on approval |
+| Git hooks (`core.hooksPath`, an existing `pre-commit`) | Usage recording and the LOG check | Chained after the existing hook, never replacing it; or printed as instructions |
+
+### 11.3 The process (retrofit; greenfield skips 1 and 5)
+Who does each step: **T** = tool (deterministic, no tokens), **A** = agent (Claude Code or Codex, judgment, costs tokens), **H** = person (gate).
+
+| # | Step | Who | Output | Gate |
+|---|---|---|---|---|
+| 0 | **Preflight:** git repo, clean tree, Python 3.11+, `jq`, which agents are installed, existing hooks, `.claude/`, `AGENTS.md`/`CLAUDE.md`. `adopt --plan` prints everything it would create or change and writes nothing | T | The plan | H reads it |
+| 1 | **Inventory:** roles of existing docs (rules, log-like, plan-like, queue-like, decisions), commit count and date range, authors, active areas by path, which agent transcripts exist for this directory and how long they are retained, a **token estimate** for backfill | T | `docs/collab/inventory.md` (kit-owned) | H confirms the roles |
+| 2 | **Install on a branch:** kit-owned files only (protocol, tools, templates, `collab.toml` with relocated paths, empty `plan/` records), then the 11.1 check | T | Commit "Install collab kit (additions only)" | The check passes |
+| 3 | **Connect the agents:** the person approves the touch-point diffs (11.2); adoption status set to `in-progress` | T + H | AGENTS/CLAUDE block, hooks, `.gitignore` | H approves each diff |
+| 4 | **Prove the agents see it:** start Claude Code and Codex fresh and ask "what is the collaboration protocol here?"; `doctor` checks that the answer cites `PROTOCOL.md` | A + T | `doctor` report | Both agents pass |
+| 5 | **Backfill (optional, costly, bounded):** build the LOG, queue, task docs and a proposal for the structural files from the inventory's sources, tiered as in 10.2, with a cost estimate approved first and a `--since` window | A | Drafts labeled `inferred`, on the branch | H approves the estimate |
+| 6 | **Review the drafts:** accept, edit or reject each row and doc; record the counts | H (A assists) | Final records | H merges the branch |
+| 7 | **Switch on:** start the first real task, run `doctor`, keep warn-only for an agreed period, then set `enforce = true` | H | Adoption status `done` | |
+| 8 | **Observe:** the friction log (11.5) is kept throughout, not only at the end | A + H | `plan/review/*_adoption_observations.md` | |
+
+**Running it with Claude Code or Codex.** One agent-neutral runbook, `ADOPT.md`, holds steps 0 to 8 with the exact commands and
+gates. The person says "read `ADOPT.md` and adopt the kit into this repo (retrofit)". A Claude Code slash command and a Codex prompt
+file, if each tool supports one, are thin wrappers that only say that sentence (verify the Codex mechanism before relying on it).
+The deterministic steps are commands (`collab adopt --plan`, `--install`, `doctor`); the agent drives them, makes the judgment calls
+(roles, drafts) and stops at every H gate. The adopted `AGENTS.md` block carries `adoption: pending | in-progress | done`; while it is
+not `done`, a fresh agent session offers to continue the next step, so an interrupted adoption resumes where it stopped.
+
+### 11.4 Backfill sources for a retrofit
+In scope by default: git history (messages, diffs, authors, tags, PR titles if present), the existing docs found by the inventory,
+and agent transcripts launched in this directory (counts and structure only unless the person allows reading content).
+Anything else, such as transcripts from a *different* directory that did earlier work on this project, is read only through an explicit
+per-source approval (Q7), is read-only, produces only `inferred` rows, and is never written to the ledger.
+
+### 11.5 Observation protocol ("watch the loading")
+The retrofit rehearsal on this repo is the first run of the process, so we record what happens as it happens, in a task doc
+`plan/review/<date>_adoption_observations.md` with one row per finding: step, what the agent expected, what happened, severity,
+proposed fix, queue row. Also captured:
+- every file touched, and the 11.1 diff check result (the expected count of modified or deleted files is 0);
+- time and tokens per step (by hand until the ledger is installed, then from it);
+- questions the agent had to ask, and wrong guesses (a role misread in the inventory, a hallucinated command in a draft);
+- for the backfill: rows accepted unchanged, edited, rejected, and tokens per accepted row;
+- every moment the agent could have overwritten something, and what stopped it.
+These findings are the spec for the `adopt` command, so it is built after the rehearsal.
+
+### 11.6 Greenfield
+Steps 0, 2, 3, 4, 7 and 8. Nothing exists, so step 2 can render `AGENTS.md`, `CLAUDE.md`, `collab.toml` and the empty records
+from the templates, with a short interview (project name, what counts as a production write, agents in use) driven by the
+`structural_files.md` prompt. The 11.1 rules still apply, since a greenfield folder may already hold a README or a license file.
+
+### 11.7 Decisions (Q5 to Q7, 2026-12-02)
+
+**Q5. How do the agents learn the protocol without the kit editing `AGENTS.md`/`CLAUDE.md`?**
+| Option | Pros | Cons |
+|---|---|---|
+| a. Never edit those files; Claude gets a `SessionStart` hook that injects a pointer; Codex gets nothing | Honors "never edit" literally | Codex has no hook, so it is blind to the protocol |
+| b. Append one marker-delimited block (`<!-- collab:begin -->...<!-- collab:end -->`) **only after the person approves the shown diff** | Works for both agents; upgrades replace only the block; the rest of the file is untouched | It does edit a user-owned file, though additively and with approval |
+| c. Add kit-owned override files the tools read automatically | No edit to existing files | Depends on tool behavior to verify, and an override file may *replace* the project's `AGENTS.md` in Codex, not add to it |
+My recommendation: b, with a as an automatic extra for Claude. **Open.**
+
+**Q6. Where does the kit's code live in a retrofit?** (Today it assumes `tools/` and finds the project root as its parent.)
+| Option | Pros | Cons |
+|---|---|---|
+| a. `tools/` | No change to current code | Collides with existing `tools/` often; mixing kit and project files |
+| b. A namespaced folder at the root, `collab/` | Kit-owned and replaced wholesale on upgrade; no collisions in practice | Small code change: the root is the parent of `collab/`; adds one more root folder |
+| c. `tools/collab/` | Keeps one existing top-level folder | Still inside a folder the project may own |
+My recommendation: b. **Open.**
+
+**Q7. May the backfill read sources outside the repo, such as the origin session transcripts that produced this design?**
+| Option | Pros | Cons |
+|---|---|---|
+| a. Repo sources only | Simple, private by default | Misses the real history for projects that began elsewhere, like this one |
+| b. Explicit per-source approval, read-only, rows labeled `inferred`, never ledgered | Gets the history without a silent scope leak | One more prompt in the process |
+| c. Anything on the machine that matches the project | Most complete | Breaks the scope rule and privacy; **rejected** |
+My recommendation: b. **Open.**
 
 ## 12. Source material from the origin project and where it landed
 
@@ -598,4 +686,4 @@ decisions and dead ends are not recoverable from git.
 - **Naming, license, hosting** are undecided. So is whether task docs stay in `plan/review/` (the origin project today) or move to a `plan/tasks/` folder; the name "review" fits closed reviews better than living plans.
 - **Issues registry:** the origin project's `open_work_next.md` is a queue of rows (D3, E9...), which I have treated as the issues registry. If a separate registry with per-issue ids and states is wanted, it needs its own schema and lint.
 - **Who may see what:** per-user ledger files expose work patterns to anyone with repo access; the privacy section limits but does not remove this. Decide the default for team repos.
-- **Owner decisions needed:** (a) the second adopter after the origin project; (e) whether `git subtree split` or `filter-repo` is the extraction tool (Z3 strictness settled: warn, then block by `enforce`); (b) the dataset for the demos (settled 2026-12-01: bundled, seeded, committed, no download); (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters.
+- **Owner decisions needed:** (a) the second adopter after the origin project; (e) whether `git subtree split` or `filter-repo` is the extraction tool; (b) the dataset for the demos (settled 2026-12-01: bundled, seeded, committed, no download); (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters.
