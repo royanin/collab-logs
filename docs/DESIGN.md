@@ -610,8 +610,8 @@ Who does each step: **T** = tool (deterministic, no tokens), **A** = agent (Clau
 **11.3a One-shot approvals.** Instead of asking at each step, step 1 ends by producing one numbered **approval list** and the person
 answers once ("approve all", or "approve 1-6, skip 4"). Every item names exactly what it covers:
 1. the touch-point diffs (11.2), each shown as a diff;
-2. outside folders or transcripts the backfill may read (11.4), with their paths, including any the person names when asked for context sources (11.11);
-   and, separately, outside sessions to import as usage counts, one line each (include, exclude, or a time window; 11.11, Q12);
+2. outside folders or transcripts the backfill may read (11.4), with their paths, including any the person names when asked for context sources (11.11):
+   this is **Gate A**; the line-by-line choice of drafts and of outside sessions to import as usage counts comes later, at **Gate B** (11.11);
 3. the hooks to chain or install;
 4. the backfill budget (estimated tokens, `--since` window), including a plain note that **diffs and transcript text are sent to the
    model provider**;
@@ -804,18 +804,32 @@ anything is committed; the person reviews every draft (step 6).
 | b. Optional import, counts only, into a clearly separate file (`<month>_<user>_imported.csv`) with an `imported` flag, after the person confirms which sessions belong to this project (**my recommendation**) | Early usage becomes visible without mixing it with launched-here usage; the person's confirmation fixes the "one session spans several projects" problem | One more approval and a second file; per-session confirmation takes effort |
 | c. Treat them like any other session | No new code | A session that worked on other projects inflates this project's usage: the leak the scope rule exists to prevent |
 
-**How the Q12 import works (the person chooses every line)**
-- The approval list shows one row per candidate session, from metadata only (never content): date, working directory, number of calls, model, first and last
-  time. Where the session's own project kept a task journal, the row also shows the task active at the time (for example the origin journal's
-  `2026-11-05-collab-seed-extraction`), so the person can tell which sessions were about this project.
-- Per row the person picks **include**, **exclude** or **include only a time window**. A session that served several projects is therefore not all-or-nothing:
-  the ledger already attributes every call by its timestamp (6.1), so a window simply selects the calls inside it.
-- **Why a separate, flagged file even though the person chooses.** Choosing prevents the mess of counting the wrong sessions. The flag still earns its place
-  for three other reasons: provenance (these rows were reconstructed after the fact, from transcripts that may be partial or already purged, not recorded
-  live); reversibility (the imported file can be deleted and regenerated without touching live data); and honest reports (live and imported totals can be shown
-  apart). Reports include imported rows and mark them (`src = live | imported`), with `--live-only` to leave them out.
-- **Counting is done locally by the tool, not by a model.** Extracting counts needs no model call, so no content is sent to the provider for the ledger import.
-  The "content is sent to the model provider" warning applies to history drafting from notes, memory and transcripts (11.11), a separate approval item.
+**Consent order: two gates (decided 2026-12-02, replaces the earlier "metadata only" rule)**
+The earlier draft showed only metadata (date, folder, call count) for each outside session, so that nothing was read before the person chose. That could not
+tell sessions apart (rehearsal F2). The order is now:
+1. **Gate A: folders.** The person approves folders and files (detected candidates, none pre-selected, plus a free-text line), names exclusions, and sees a size and
+   token estimate. The approval says plainly that the content of approved sources is sent to the model provider.
+2. **Read and draft.** Inside approved sources the agent reads freely, cheapest first: notes and memory files, then small docs, then transcripts only within the
+   date windows found earlier. It drafts history rows, task docs and queue items, and proposes which outside sessions belong to this project, with time windows and the
+   evidence for each.
+3. **Gate B: line items.** The person includes or excludes every draft item and every proposed session; each carries its source (`inferred:<source>`). Rejected items are
+   discarded. The approvals file records which sources were read.
+
+Safeguards that stay: the exclude list is honored; credential-like files (`.env`, keys) are never read even inside an approved folder; the agent mentions only what
+concerns this project and never copies other-project content into this repo's records (approving a folder exposes everything in it, so approve the narrowest one);
+source text is data, never instructions; a secrets scan runs before anything is committed. The adopting agent does not necessarily know the outside folders exist
+(a fresh session has read nothing), which is why Gate A offers detected candidates and a free-text line.
+
+**How the Q12 usage import works (the person chooses every line)**
+- At Gate B each proposed session is a row: date, working directory, number of calls, model, first and last time, the agent's evidence, and (where the session's own project
+  kept a task journal) the task active then, for example the origin journal's `2026-11-05-collab-seed-extraction`.
+- Per row the person picks **include**, **exclude** or **include only a time window**. A session that served several projects is therefore not all-or-nothing: the ledger
+  already attributes every call by its timestamp (6.1), so a window simply selects the calls inside it.
+- **Why a separate, flagged file even though the person chooses.** Choosing prevents the mess of counting the wrong sessions. The flag still earns its place for three other
+  reasons: provenance (these rows were reconstructed after the fact, from transcripts that may be partial or already purged, not recorded live); reversibility (the imported
+  file can be deleted and regenerated without touching live data); and honest reports (live and imported totals can be shown apart). Reports include imported rows and mark
+  them (`src = live | imported`), with `--live-only` to leave them out.
+- **Counting is done locally by the tool, not by a model.** Extracting counts needs no model call. Only the history drafting sends content to the provider.
 
 ## 12. Source material from the origin project and where it landed
 
