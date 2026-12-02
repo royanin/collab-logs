@@ -2,7 +2,8 @@
 
 These are project-independent versions of the working pieces first built in the origin pipeline repo. They are the **kit source**,
 not yet the package described in `../docs/DESIGN.md` (sections 4.1 and 4.1a). Copy-in layout, stdlib-only Python
-3.11+ (for `tomllib`), no dependencies except `jq` for the Claude Stop hook.
+3.9 or newer (uses `tomllib` when present, a small built-in reader otherwise), no dependencies except `jq` for the Claude Stop hook.
+Kit files use the literal `tools/`; the installer rewrites it to the kit directory (`collab/` in a retrofit) in every installed file.
 
 ## Contents and where each file goes in an adopting project
 
@@ -12,17 +13,22 @@ not yet the package described in `../docs/DESIGN.md` (sections 4.1 and 4.1a). Co
 | `tools/usage_common.py`, `tools/usage_ledger.py` | `tools/` | Ledger: Claude + Codex adapters, per-call task attribution, idempotent upsert, report |
 | `tools/task.py` | `tools/` | `start`/`end`/`status`; `start` also creates the task doc from the template |
 | `tools/check_log_row.py` | `tools/` | Production write today but no LOG row today? (config-driven, agent-neutral) |
-| `hooks/log_reminder.sh` | `.claude/hooks/` | Claude Stop hook that calls the check once |
-| `claude/settings.json` | `.claude/settings.json` | Stop + SessionEnd hook wiring |
-| `githooks/pre-commit` | `.githooks/pre-commit` | Records usage, stages the ledger, warns or blocks on a missing LOG row |
+| `tools/doctor.py` | `tools/` | Health check: the `python3` the hooks will use, config, hooks path, ledger path not ignored, earlier hook errors, edited kit files |
+| `hooks/log_reminder.sh` | `.claude/hooks/` | Claude Stop hook: blocks once on a missing LOG row; says so (without blocking) if the check could not run |
+| `hooks/run_guarded.sh` | `.claude/hooks/` | Runs a kit command for a hook; logs failures to `.collab/hook_errors.log`, never fails the caller |
+| `hooks/session_notice.sh` | `.claude/hooks/` | Claude SessionStart hook: reports earlier hook errors at the start of a session |
+| `claude/settings.json` | `.claude/settings.json` | SessionStart, Stop and SessionEnd hook wiring |
+| `githooks/pre-commit` | `.githooks/pre-commit` | Records usage, stages the ledger, warns or blocks on a missing LOG row; a step that cannot run is reported and logged, never silent |
 | `templates/collab.toml` | `collab.toml` | Project settings (what counts as a production write, record paths, enforce) |
-| `templates/AGENTS.md`, `CLAUDE.md` | root | Project-owned: fill the `<...>` placeholders; links to the protocol |
+| `templates/agents_project.md`, `CLAUDE.md` | root | Project-owned sections: fill the `<...>` placeholders |
+| `templates/agents_block.md` | inside `AGENTS.md`, between its markers | Kit-owned 15-line block (replaced on upgrade); carries the rule not to read sample material |
+| `templates/ADOPT.md` | `docs/collab/ADOPT.md` | Agent-neutral adoption runbook (retrofit, greenfield, join) |
 | `templates/PROTOCOL.md` | `docs/collab/PROTOCOL.md` | Framework-owned rules (replaced on upgrade) |
 | `templates/LOG.md`, `open_work_next.md` | `plan/` | Empty index and queue with the conventions that stop format drift |
 | `templates/task_doc.template.md` | `docs/collab/task_doc.template.md` | The task doc (a.k.a. fact file) skeleton, plan first |
 | `templates/gitignore.snippet` | append to `.gitignore` | Keeps the ledger committed and local files local |
 | `examples/task_doc_example.md` | reference only | A worked task doc with invented content, showing its life from plan to close |
-| `tests/test_collab.py` | `tests/` | 23 synthetic-data tests |
+| `tests/test_collab.py` | `tests/` | 35 tests, run on Python 3.9 and 3.12 (includes the real shell hooks in a throwaway git repo) |
 
 Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid-session need `/hooks` or a restart.
 
@@ -41,7 +47,7 @@ Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid
 
 ## Verified
 
-- `python3 -W error::ResourceWarning -m unittest discover -s tests`: 23 tests pass.
+- `python3 -W error::ResourceWarning -m unittest discover -s tests`: 35 tests pass on Python 3.9 and 3.12 (one skips on 3.9: it compares the built-in TOML reader with `tomllib`).
 - **Replay against the origin project's real data:** the generalized ledger run over the origin project's actual Claude and Codex transcripts reproduced
   the committed the origin project ledger: all 22 other sessions-by-task totals identical (calls, input, cache read/write, output,
   reasoning); the only differences are calls made after the committed ledger was last updated (this working session).
@@ -56,6 +62,7 @@ Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid
    different zones, or one person travelling, will produce shifting dates. Choose UTC dates, or keep local and accept it.
 2. **Not built yet** (design doc sections 6-11): private window and `forget`, `init`/`--adopt`/`upgrade`/`doctor`, the log
    lint (row length, pointers, task-doc state), the viewer, backfill and the example project. `PROTOCOL.md` section 6 marks privacy as planned.
-3. The Codex adapter relies on undocumented rollout fields; the contract tests in design section 8.4 do not exist yet.
+3. **Failures are visible (fixed 2026-12-02):** a hook that cannot run is logged to `.collab/hook_errors.log`, reported on the next session start, and found by `tools/doctor.py`; `check_log_row.py` exits 2 when it crashes, so a crash is never shown as an empty warning.
+3b. The Codex adapter relies on undocumented rollout fields; the contract tests in design section 8.4 do not exist yet.
 4. The Claude `Stop` hook needs `jq`.
 5. `task.py` takes the user from `git config user.name`; two people with the same name collide in the per-user CSV filename only by month, not by content (rows carry `os_user`), but the collision is untested.

@@ -337,7 +337,7 @@ def main(argv=None) -> int:
                 a.quiet = True
                 return record(a)
             except Exception as e:            # noqa: BLE001
-                print(f"usage_ledger: {e}", file=sys.stderr)
+                C.log_error("usage_ledger --from-hook", f"{type(e).__name__}: {e}")
                 return 0
         return record(a)
     return report(a)

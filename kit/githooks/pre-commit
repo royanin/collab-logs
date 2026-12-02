@@ -1,15 +1,27 @@
 #!/bin/bash
 # Agent-neutral (Claude, Codex, human). Enable once per clone: git config core.hooksPath .githooks
 # 1. record new token/API-call usage and stage the ledger so it travels with this commit; never fails a commit.
-# 2. if a production write happened today and the LOG has no row for today: warn, or block when `log.enforce = true`
-#    in collab.toml (start with the warning while a project is adopting the habit).
+# 2. if a production write happened today and the LOG has no row for today: warn, or block when `log.enforce = true` in collab.toml.
+# A step that cannot run (wrong Python, broken config) is reported and logged to .collab/hook_errors.log; it never looks like success
+# and never shows as an empty warning.
 root=$(git rev-parse --show-toplevel)
+errlog="$root/.collab/hook_errors.log"
+note() {   # $1 name, $2 rc, $3 stderr file
+  mkdir -p "$root/.collab"
+  printf '%s\t%s\trc=%s %s\n' "$(date -u +%FT%TZ)" "$1" "$2" "$(tail -3 "$3" | tr '\n\t' '  ')" >> "$errlog"
+  echo "collab: $1 could not run (see .collab/hook_errors.log; run: python3 tools/doctor.py)" >&2
+}
 cfg() { python3 "$root/tools/collab_config.py" get "$1" 2>/dev/null; }
 usage=$(cfg records.usage); usage=${usage:-plan/usage}
-python3 "$root/tools/usage_ledger.py" record --sweep --quiet 2>/dev/null || true
+tmp=$(mktemp)
+python3 "$root/tools/usage_ledger.py" record --sweep --quiet 2>"$tmp" >/dev/null; rc=$?
+[ $rc -ne 0 ] && note usage-ledger $rc "$tmp"
 git -C "$root" add -- "$usage"/*.csv "$usage"/tasks.jsonl 2>/dev/null || true
-if ! msg=$(python3 "$root/tools/check_log_row.py" "$root" --staged); then
-  if [ "$(cfg log.enforce)" = "true" ]; then echo "ERROR (pre-commit): $msg" >&2; exit 1; fi
+msg=$(python3 "$root/tools/check_log_row.py" "$root" --staged 2>"$tmp"); rc=$?
+if [ $rc -eq 1 ] && [ -n "$msg" ]; then
+  if [ "$(cfg log.enforce)" = "true" ]; then echo "ERROR (pre-commit): $msg" >&2; rm -f "$tmp"; exit 1; fi
   echo "WARNING (pre-commit): $msg" >&2
+elif [ $rc -ne 0 ]; then
+  note check-log-row $rc "$tmp"
 fi
-exit 0
+rm -f "$tmp"; exit 0

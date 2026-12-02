@@ -251,10 +251,188 @@ class Config(unittest.TestCase):
         self.assertEqual((c["records"]["usage"], c["records"]["log"], c["log"]["enforce"], c["log"]["row_max_chars"]),
                          ("ops/usage", "plan/LOG.md", True, 150))
 
-    def test_shipped_template_parses(self):
-        import tomllib
-        with open(Path(__file__).parent.parent / "templates/collab.toml", "rb") as f:
-            self.assertEqual(tomllib.load(f)["collab_version"], "0.1")
+    def test_shipped_template_parses_with_either_reader(self):
+        text = (Path(__file__).parent.parent / "templates/collab.toml").read_text()
+        mini = K._loads_minimal(text)
+        self.assertEqual((mini["collab_version"], mini["log"]["enforce"], mini["inventory"]["ignore"][0]), ("0.1", False, "**/templates/**"))
+        if K._tomllib:
+            self.assertEqual(K._tomllib.loads(text), mini)      # the fallback reader agrees with tomllib on the shipped file
+
+    def test_fallback_reader_matches_tomllib_on_the_subset_collab_toml_uses(self):
+        if not K._tomllib:
+            self.skipTest("tomllib not available")
+        text = ('project = "a # not a comment"   # a comment\nn = 3\nf = 1.5\nb = true\n[x]\nlist = [\n  "one",   # first\n  \'two\',\n]\n'
+                'inline = ["a", "b"]\n[x.y]\nk = "v\\"q"\n')
+        self.assertEqual(K._loads_minimal(text), K._tomllib.loads(text))
+
+    def test_unsupported_toml_is_an_error_not_silence(self):
+        with self.assertRaises(K.ConfigError):
+            K._loads_minimal("t = { a = 1 }\n")
+        d = Path(tempfile.mkdtemp())
+        (d / "collab.toml").write_text("this is not toml\n")
+        with self.assertRaises(K.ConfigError):
+            K.load(d)
+
+
+# ------------------------------------------------------------------ F12 / F22: failures must be visible, never silent
+import json as _json  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import stat  # noqa: E402
+import doctor as D  # noqa: E402
+
+KIT = Path(__file__).resolve().parent.parent
+
+
+class CheckExitCodes(unittest.TestCase):
+    def run_check(self, root, *args):
+        return subprocess.run([sys.executable, str(KIT / "tools/check_log_row.py"), str(root), *args], capture_output=True, text=True)
+
+    def test_exit_0_for_fine_1_for_a_problem_2_for_a_crash(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "plan").mkdir()
+        (d / "plan/LOG.md").write_text("")
+        (d / "collab.toml").write_text('[production_write]\nglobs = ["flag-{today}"]\n')
+        self.assertEqual(self.run_check(d).returncode, 0)
+        today = __import__("datetime").date.today().isoformat()
+        (d / f"flag-{today}").write_text("")
+        r = self.run_check(d)
+        self.assertEqual((r.returncode, "no row starting" in r.stdout), (1, True))
+        (d / "collab.toml").write_text("not = valid = toml ===\n")
+        r = self.run_check(d)
+        self.assertEqual((r.returncode, r.stdout, "could not run" in r.stderr), (2, "", True))
+
+
+class Doctor(Project):
+    def levels(self):
+        return {name: lvl for lvl, name, _ in D.checks(self.root)}
+
+    def test_flags_hooks_path_unset_and_clean_error_log(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        lv = self.levels()
+        self.assertEqual((lv["git hooks"], lv["hook errors"]), ("WARN", "OK"))
+
+    def test_error_log_and_ignored_ledger_path_are_reported(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / ".gitignore").write_text("plan/**\n")
+        (self.root / ".collab").mkdir()
+        (self.root / ".collab/hook_errors.log").write_text("2026-12-02T00:00:00Z\tusage-ledger\trc=1 boom\n")
+        lv = self.levels()
+        self.assertEqual((lv["ledger path"], lv["hook errors"]), ("FAIL", "WARN"))
+
+    def test_bad_config_is_a_fail(self):
+        (self.root / "collab.toml").write_text("not = valid = toml ===\n")
+        self.assertEqual(self.levels()["collab.toml"], "FAIL")
+
+    def test_edited_kit_file_is_reported_from_the_manifest(self):
+        (self.root / "docs/collab").mkdir(parents=True)
+        (self.root / "f.txt").write_text("one")
+        import hashlib
+        (self.root / "docs/collab/MANIFEST").write_text(hashlib.sha256(b"one").hexdigest() + "  f.txt\n")
+        self.assertEqual(self.levels()["kit files"], "OK")
+        (self.root / "f.txt").write_text("edited")
+        self.assertEqual(self.levels()["kit files"], "WARN")
+
+
+@unittest.skipUnless(shutil.which("git") and shutil.which("bash") and shutil.which("jq"), "needs git, bash and jq")
+class Hooks(unittest.TestCase):
+    """The shell hooks, run for real in a throwaway git repo with the kit in its source layout (tools/)."""
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp()).resolve()
+        self.root = self.d / "proj"
+        shutil.copytree(KIT / "tools", self.root / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+        (self.root / ".githooks").mkdir()
+        (self.root / ".claude/hooks").mkdir(parents=True)
+        shutil.copy(KIT / "githooks/pre-commit", self.root / ".githooks/pre-commit")
+        for f in ("log_reminder.sh", "run_guarded.sh", "session_notice.sh"):
+            shutil.copy(KIT / "hooks" / f, self.root / ".claude/hooks" / f)
+        for f in list((self.root / ".githooks").iterdir()) + list((self.root / ".claude/hooks").iterdir()):
+            f.chmod(f.stat().st_mode | stat.S_IXUSR)
+        (self.root / "plan").mkdir()
+        (self.root / "plan/LOG.md").write_text("| Date | Area | What | Pointer |\n")
+        self.empty = self.d / "empty"
+        self.empty.mkdir()
+        self.broken = self.d / "broken"
+        self.broken.mkdir()
+        py = self.broken / "python3"
+        py.write_text("#!/bin/sh\necho 'Traceback: boom' >&2\nexit 1\n")
+        py.chmod(0o755)
+        self.sh("git init -q && git config core.hooksPath .githooks && git config user.name t && git config user.email t@example.com")
+        self.today = __import__("datetime").date.today().isoformat()
+
+    def env(self, broken=False, stdin=None):
+        e = dict(os.environ, COLLAB_CLAUDE_HOME=str(self.empty), COLLAB_CODEX_HOME=str(self.empty), CLAUDE_PROJECT_DIR=str(self.root),
+                 COLLAB_ROOT=str(self.root))
+        if broken:
+            e["PATH"] = f"{self.broken}:{e['PATH']}"
+        else:
+            e["PATH"] = f"{Path(sys.executable).parent}:{e['PATH']}"
+        return e
+
+    def sh(self, cmd, broken=False, inp=None):
+        return subprocess.run(["bash", "-c", cmd], cwd=self.root, env=self.env(broken), capture_output=True, text=True, input=inp)
+
+    def commit(self, broken=False):
+        (self.root / ".gitignore").write_text(".collab/\n")
+        (self.root / "x.txt").write_text(str(__import__("time").time()))
+        return self.sh("git add -A && git commit -q -m c", broken)
+
+    def errlog(self):
+        p = self.root / ".collab/hook_errors.log"
+        return p.read_text().splitlines() if p.exists() else []
+
+    def test_pre_commit_with_a_broken_python_reports_and_logs_and_never_shows_an_empty_warning(self):
+        r = self.commit(broken=True)
+        self.assertEqual(r.returncode, 0)                                   # never blocks the commit
+        self.assertIn("usage-ledger could not run", r.stderr)
+        self.assertIn("check-log-row could not run", r.stderr)
+        self.assertNotIn("WARNING (pre-commit): \n", r.stderr)              # F22: no empty warning
+        self.assertEqual(len(self.errlog()), 2)
+
+    def test_pre_commit_warns_then_blocks_when_enforce_is_on(self):
+        (self.root / "collab.toml").write_text('[production_write]\nglobs = ["flag-{today}"]\n')
+        (self.root / f"flag-{self.today}").write_text("")
+        r = self.commit()
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("WARNING (pre-commit): A production write", r.stderr)
+        (self.root / "collab.toml").write_text('[log]\nenforce = true\n[production_write]\nglobs = ["flag-{today}"]\n')
+        r = self.commit()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("ERROR (pre-commit)", r.stderr)
+        with open(self.root / "plan/LOG.md", "a") as f:
+            f.write(f"| {self.today} | `x` | y | z |\n")
+        self.assertEqual(self.commit().returncode, 0)
+        self.assertEqual(self.errlog(), [])
+
+    def test_stop_hook_blocks_once_says_so_when_the_check_cannot_run_and_respects_stop_hook_active(self):
+        (self.root / "collab.toml").write_text('[production_write]\nglobs = ["flag-{today}"]\n')
+        (self.root / f"flag-{self.today}").write_text("")
+        hook = ".claude/hooks/log_reminder.sh"
+        r = self.sh(hook, inp="{}")
+        self.assertEqual(_json.loads(r.stdout)["decision"], "block")
+        self.assertEqual(self.sh(hook, inp='{"stop_hook_active": true}').stdout, "")
+        r = self.sh(hook, broken=True, inp="{}")
+        out = _json.loads(r.stdout)
+        self.assertNotIn("decision", out)                                   # a crash must not block the agent ...
+        self.assertIn("could not run", out["systemMessage"])               # ... but must be said
+        self.assertEqual(len(self.errlog()), 1)
+
+    def test_run_guarded_passes_stdin_through_logs_failures_and_always_exits_0(self):
+        guard = ".claude/hooks/run_guarded.sh"
+        r = self.sh(f"{guard} copy sh -c \'cat > got.txt\'", inp="hello")
+        self.assertEqual((r.returncode, (self.root / "got.txt").read_text(), self.errlog()), (0, "hello", []))
+        r = self.sh(f"{guard} failing sh -c \'echo oops >&2; exit 3\'")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("failing could not run", r.stderr)
+        self.assertRegex(self.errlog()[0], r"failing\trc=3 oops")
+
+    def test_session_notice_is_silent_when_clean_and_valid_json_when_not(self):
+        hook = ".claude/hooks/session_notice.sh"
+        self.assertEqual(self.sh(hook).stdout, "")
+        self.sh(f"{self.root}/.claude/hooks/run_guarded.sh t sh -c \'echo \"bad \\\"quote\\\"\" >&2; exit 1\'")
+        out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]
+        self.assertEqual(out["hookEventName"], "SessionStart")
+        self.assertIn("1 hook error(s)", out["additionalContext"])
 
 
 if __name__ == "__main__":

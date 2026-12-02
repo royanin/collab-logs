@@ -33,5 +33,11 @@ counts only (API calls, tokens, model, effort, user, active time) to `<usage dir
 A person may exclude stretches of their own work from the shared records (private window, forget). It covers only this
 framework's records, never the agents' own transcripts. A production write still needs its LOG row.
 
-## 7. Setup per clone
+## 7. Sample material and troubleshooting
+- Paths in `collab.toml` `[inventory] ignore` (templates, examples, demo recipes) are samples. Never read them to classify documents or
+  rebuild history, and never count them as this project's records.
+- A hook that fails is logged to `.collab/hook_errors.log` (local, not committed) and reported at the next session start. Run
+  `python3 tools/doctor.py` to see what is wrong. The usual cause is the `python3` that hooks find on the PATH.
+
+## 8. Setup per clone
 `git config core.hooksPath .githooks`. Claude Code hooks defined mid-session need `/hooks` or a restart to load.

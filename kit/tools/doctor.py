@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Health check for the collaboration kit in this project.
+
+    python3 tools/doctor.py        # prints OK / WARN / FAIL lines; exit 1 if anything FAILs
+
+The question it answers first: will the hooks actually work? Hooks run `python3` from the PATH of whoever commits or runs the agent,
+which is not always the Python you are using now, and a hook that fails must not fail silently."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent
+sys.path.insert(0, str(KIT))
+import collab_config as K  # noqa: E402
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def checks(root: Path) -> list:
+    out = []
+
+    def add(level, name, detail):
+        out.append((level, name, detail))
+
+    # 1. the interpreter the hooks will use
+    py = shutil.which("python3")
+    if not py:
+        add("FAIL", "python3", "not found on PATH: hooks cannot run")
+    else:
+        r = run([py, "-c", f"import sys; sys.path.insert(0, {str(KIT)!r}); import usage_common, usage_ledger, check_log_row; "
+                           "print('%d.%d' % sys.version_info[:2])"])
+        if r.returncode:
+            add("FAIL", "python3", f"{py} cannot import the kit: {(r.stderr.strip().splitlines() or ['?'])[-1]}")
+        else:
+            v = r.stdout.strip()
+            lvl = "WARN" if tuple(map(int, v.split("."))) < (3, 11) else "OK"
+            add(lvl, "python3", f"{py} is {v}" + (" (older than 3.11: using the built-in TOML reader)" if lvl == "WARN" else ""))
+    if py and os.path.realpath(py) != os.path.realpath(sys.executable):
+        add("WARN", "python3", f"this check runs under {sys.executable}, but hooks will use {py}")
+    # 2. config
+    try:
+        cfg = K.load(root)
+        add("OK", "collab.toml", "parses" if (root / "collab.toml").exists() else "absent: defaults in use")
+    except Exception as e:                    # noqa: BLE001
+        cfg = K.load(Path("/nonexistent"))
+        add("FAIL", "collab.toml", str(e))
+    # 3. tools the hooks need
+    settings = root / ".claude" / "settings.json"
+    if settings.exists():
+        try:
+            json.loads(settings.read_text())
+            add("OK", ".claude/settings.json", "valid JSON")
+        except ValueError as e:
+            add("FAIL", ".claude/settings.json", f"invalid JSON: {e}")
+        if not shutil.which("jq"):
+            add("FAIL", "jq", "not found: the Claude Stop hook needs it")
+    # 4. git hooks
+    r = run(["git", "-C", str(root), "config", "core.hooksPath"])
+    hp = r.stdout.strip()
+    if hp != ".githooks":
+        add("WARN", "git hooks", f"core.hooksPath is {hp or 'unset'}; run: git config core.hooksPath .githooks")
+    else:
+        pc = root / ".githooks" / "pre-commit"
+        add("OK" if pc.exists() and os.access(pc, os.X_OK) else "FAIL", "git hooks", "pre-commit present and executable" if pc.exists() and os.access(pc, os.X_OK) else "pre-commit missing or not executable")
+    # 5. ledger location is committed, not ignored
+    usage = cfg["records"]["usage"]
+    r = run(["git", "-C", str(root), "check-ignore", "-q", f"{usage}/x.csv"])
+    add("FAIL" if r.returncode == 0 else "OK", "ledger path", f"{usage}/ is ignored by git: the ledger would never be committed" if r.returncode == 0 else f"{usage}/ is not ignored")
+    # 6. earlier hook failures
+    log = root / ".collab" / "hook_errors.log"
+    if log.exists() and log.read_text().strip():
+        lines = log.read_text().strip().splitlines()
+        add("WARN", "hook errors", f"{len(lines)} recorded in .collab/hook_errors.log; last: {lines[-1][:160]}")
+    else:
+        add("OK", "hook errors", "none recorded")
+    # 7. agent transcript folders
+    for agent, p in (("claude", Path.home() / ".claude" / "projects"), ("codex", Path.home() / ".codex" / "sessions")):
+        if agent in cfg["agents"]["enabled"]:
+            add("OK" if p.is_dir() else "WARN", f"{agent} transcripts", str(p) + ("" if p.is_dir() else " not found: nothing to record yet"))
+    # 8. kit-owned files edited by hand
+    man = root / "docs" / "collab" / "MANIFEST"
+    if man.exists():
+        bad = []
+        for line in man.read_text().splitlines():
+            h, _, f = line.partition("  ")
+            if f and "#" not in f and (root / f).exists() and hashlib.sha256((root / f).read_bytes()).hexdigest() != h:
+                bad.append(f)
+        add("WARN" if bad else "OK", "kit files", ("edited since install: " + ", ".join(bad)) if bad else "unchanged since install")
+    return out
+
+
+def main(argv=None) -> int:
+    root = K.find_root()
+    res = checks(root)
+    for lvl, name, detail in res:
+        print(f"{lvl:4}  {name}: {detail}")
+    return 1 if any(l == "FAIL" for l, _, _ in res) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

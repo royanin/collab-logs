@@ -1,5 +1,16 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session_notice.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -11,7 +22,7 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run_guarded.sh usage-ledger python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
             "timeout": 20
           }
         ]
@@ -22,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run_guarded.sh usage-ledger python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
             "timeout": 20
           }
         ]

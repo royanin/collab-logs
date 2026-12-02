@@ -22,6 +22,21 @@ UNASSIGNED = "unassigned"
 SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
+ERROR_LOG = ROOT / ".collab" / "hook_errors.log"
+
+
+def log_error(where: str, err) -> None:
+    """Append one line to .collab/hook_errors.log (local, gitignored). A failing hook must leave a trace that `doctor.py` and the
+    next session report. Never raises."""
+    try:
+        ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        msg = " ".join(str(err).split())[:300]
+        with open(ERROR_LOG, "a") as f:
+            f.write(f"{iso(datetime.now(timezone.utc))}\t{where}\t{msg}\n")
+    except Exception:
+        pass
+
+
 def git_user() -> str:
     try:
         n = subprocess.run(["git", "-C", str(ROOT), "config", "user.name"], capture_output=True, text=True).stdout.strip()

@@ -6,7 +6,8 @@
 What counts as a production write is project configuration (`[production_write]` in collab.toml): glob patterns relative
 to the project root (with {today}), and/or a `command` whose exit code 0 means "a write happened". With neither set the
 check does nothing. --staged reads the index copy of the LOG (for a pre-commit hook).
-Prints the problem and exits 1; otherwise exits 0 silently. It never raises on a missing LOG (an unadopted repo is fine)."""
+Exit codes: 0 = fine (silent); 1 = a problem, with the message on stdout; 2 = the check itself could not run (reason on stderr). A caller
+must treat anything else, or exit 1 with no message, as a crash, never as an empty warning. A missing LOG is fine (an unadopted repo)."""
 from __future__ import annotations
 
 import glob
@@ -66,8 +67,12 @@ def main(argv=None) -> int:
         today = a[a.index("--today") + 1]
         del a[a.index("--today"):a.index("--today") + 2]
     pos = [x for x in a if not x.startswith("--")]
-    root = Path(pos[0]).resolve() if pos else K.find_root()
-    msg = check(root, K.load(root), today, staged)
+    try:
+        root = Path(pos[0]).resolve() if pos else K.find_root()
+        msg = check(root, K.load(root), today, staged)
+    except Exception as e:                    # noqa: BLE001
+        print(f"collab check could not run: {type(e).__name__}: {e}", file=sys.stderr)
+        return 2
     if msg:
         print(msg)
         return 1

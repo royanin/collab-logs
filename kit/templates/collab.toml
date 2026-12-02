@@ -1,4 +1,4 @@
-# Project settings for the collaboration kit (read by tools/collab_config.py). Everything here is optional.
+# Project settings for the collaboration kit (read by tools/collab_config.py; Python 3.9+). Everything here is optional.
 collab_version = "0.1"
 project = "my-project"
 
@@ -21,6 +21,9 @@ command = ""                       # alternative: a shell command; exit 0 = "a w
 
 [tasks]
 template = "docs/collab/task_doc.template.md"
+
+[inventory]                        # sample material: never read it to classify docs or rebuild history
+ignore = ["**/templates/**", "**/examples/**", "demos/**"]
 
 [agents]
 enabled = ["claude", "codex"]
