@@ -575,6 +575,7 @@ it, and greenfield is the same process with the history steps skipped.
 |---|---|---|
 | `AGENTS.md` / `CLAUDE.md` | Agents must learn the protocol | See Q5; additive block only, after the person approves the shown diff |
 | `.gitignore` | Keep the ledger committed and local files local | Proposed diff; applied on approval |
+| `.gitattributes` | `merge=union` for `LOG.md` so concurrent appends do not conflict (Q9) | Proposed diff; applied on approval |
 | `.claude/settings.json` | Stop and SessionEnd hooks | Merged into the existing JSON, existing entries preserved, on approval |
 | Git hooks (`core.hooksPath`, an existing `pre-commit`) | Usage recording and the LOG check | Chained after the existing hook, never replacing it; or printed as instructions |
 
@@ -710,7 +711,7 @@ live only on one machine.
 | a. One shared `tasks.jsonl` with `merge=union` in `.gitattributes` | Keeps the current file; no code change | Another touch point (`.gitattributes`); union merges can interleave order |
 | b. One journal per user, `tasks_<user>.jsonl` | No conflicts at all; matches the ledger; the code already filters by user | Small code change; a task spanning two people needs both files read |
 | c. Shared file, humans resolve conflicts | Nothing to build | Frequent, annoying conflicts |
-My recommendation: b. **Open.**
+**Decision: b** (2026-12-02): one journal per person, `tasks_<user>.jsonl`.
 
 **Q9. `LOG.md` under concurrent use.**
 | Option | Pros | Cons |
@@ -718,7 +719,7 @@ My recommendation: b. **Open.**
 | a. `merge=union` for `LOG.md` in `.gitattributes` | Simple; both sides' rows are kept; a lint can check the order | Another touch point; rows from two people may interleave out of date order |
 | b. Row fragments per person, compiled into `LOG.md` by a tool | No conflicts | More machinery; changes the `grep`/`tail` workflow the log is built around |
 | c. Plain git conflicts, resolved by hand | Nothing to build | Frequent conflicts at the file's end |
-My recommendation: a. **Open.**
+**Decision: a** (2026-12-02): `merge=union` for `LOG.md` (and a lint that checks the date order); `.gitattributes` becomes a fifth touch point in 11.2.
 
 ## 12. Source material from the origin project and where it landed
 
