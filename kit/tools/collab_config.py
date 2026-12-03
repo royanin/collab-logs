@@ -169,6 +169,15 @@ def loads(text: str) -> dict:
     return _tomllib.loads(text) if _tomllib else _loads_minimal(text)
 
 
+def now():
+    """The current time (UTC, aware). `COLLAB_NOW=2026-01-15T10:00:00Z` fixes it, so a scripted history (the demos) can be reproduced exactly."""
+    from datetime import datetime, timezone
+    fixed = os.environ.get("COLLAB_NOW")
+    if fixed:
+        return datetime.fromisoformat(fixed.replace("Z", "+00:00")).astimezone(timezone.utc)
+    return datetime.now(timezone.utc)
+
+
 def find_root() -> Path:
     env = os.environ.get("COLLAB_ROOT")
     return Path(env).resolve() if env else Path(__file__).resolve().parent.parent

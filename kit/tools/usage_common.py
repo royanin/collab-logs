@@ -54,6 +54,10 @@ def os_user() -> str:
         return "unknown"
 
 
+def now() -> datetime:
+    return K.now()
+
+
 def parse_ts(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(timezone.utc)
 

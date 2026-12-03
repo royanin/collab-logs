@@ -51,7 +51,7 @@ def hint(me: str, agent: str) -> int:
     """Print one line when `me` has no active task for `agent` (and `[tasks] nudge` is on); print nothing otherwise. Always exit 0."""
     if not C.CFG["tasks"].get("nudge", True):
         return 0
-    if C.task_at(C.load_events(me), datetime.now(timezone.utc), agent) != C.UNASSIGNED:
+    if C.task_at(C.load_events(me), C.now(), agent) != C.UNASSIGNED:
         return 0
     kit = Path(__file__).resolve().parent.name
     print(f"collab: no task is active for {me}, so usage from this session lands under 'unassigned'. If the session will change files, "
@@ -99,7 +99,7 @@ def main(argv=None) -> int:
     me = C.git_user()
     if a.cmd == "status":
         ev = C.load_events(me)
-        now = datetime.now(timezone.utc)
+        now = C.now()
         try:
             pv = C.load_private()
             note = "".join(f"; {g}: PRIVATE window open" for g in agents[1:] if pv.in_window(g))
@@ -110,7 +110,7 @@ def main(argv=None) -> int:
     if a.cmd in ("private", "resume"):
         if a.agent not in agents:
             ap.error("--agent must be one of: " + ", ".join(agents))
-        C.add_private_event({"ts": C.iso(datetime.now(timezone.utc)), "event": a.cmd, "agent": a.agent, "git_user": me})
+        C.add_private_event({"ts": C.iso(C.now()), "event": a.cmd, "agent": a.agent, "git_user": me})
         print(("private window open: usage is NOT recorded until `task.py resume`. A production write still needs a LOG row."
                if a.cmd == "private" else "private window closed: usage is recorded again.") + f" (agent={a.agent}; local marker, not committed)")
         return 0
@@ -122,7 +122,7 @@ def main(argv=None) -> int:
         ap.error("--agent must be one of: " + ", ".join(agents))
     if a.cmd == "start" and not C.SLUG.match(a.slug):
         ap.error("slug must match [a-z0-9][a-z0-9._-]*  (e.g. 2026-01-15-add-monthly-aggregate)")
-    now = datetime.now(timezone.utc)
+    now = C.now()
     row = {"ts": C.iso(now), "event": a.cmd, "task": a.slug if a.cmd == "start" else C.UNASSIGNED,
            "agent": a.agent, "git_user": me, "os_user": C.os_user()}
     C.USAGE_DIR.mkdir(parents=True, exist_ok=True)

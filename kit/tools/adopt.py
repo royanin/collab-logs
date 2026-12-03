@@ -560,7 +560,7 @@ def init_greenfield(target: Path, kitdir: str, project: str) -> int:
         md.parent.mkdir(parents=True, exist_ok=True)
         md.write_text(approvals_md(target, p, inventory(target)))
     who = git(target, "config", "user.name").stdout.strip() or os.environ.get("USER", "unknown")
-    rc, msgs, _ = apply_approved(target, p, "all", f"{who} (greenfield: applied by default)", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
+    rc, msgs, _ = apply_approved(target, p, "all", f"{who} (greenfield: applied by default)", K.now().strftime("%Y-%m-%dT%H:%MZ"))
     print("\n".join(msgs))
     return rc
 
@@ -624,6 +624,23 @@ def upgrade(target: Path, dry: bool = False) -> tuple:
     if not dry:
         write_manifest(target, newman, blockh)
     return 0, msgs or ["already up to date"]
+
+
+def drift(target: Path) -> list:
+    """Z5: kit-owned files whose content differs from what the current kit would install (an installed copy that has fallen behind or been edited)."""
+    files, _ = read_manifest(target)
+    if not files:
+        return ["not installed: no docs/collab/MANIFEST"]
+    kitdir, project, status = installed_state(target)
+    p = build(target, kitdir, project, status, with_ci=".github/workflows/collab.yml" in files)
+    records = {p.records["log"], p.records["queue"], f"{p.records['reviews']}/.gitkeep"}
+    out = []
+    for rel, (data, _) in sorted(p.desired.items()):
+        if rel in PROJECT_OWNED or rel in records:
+            continue
+        f = target / rel
+        out.append(f"{rel}: " + ("missing" if not f.is_file() else "differs from the kit source") ) if (not f.is_file() or f.read_bytes() != data) else None
+    return [x for x in out if x]
 
 
 def remove(target: Path, yes: bool) -> tuple:
@@ -750,7 +767,7 @@ def report(p: Plan) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["plan", "inventory", "install", "approvals", "apply", "check", "init", "upgrade", "remove", "join", "prove"])
+    ap.add_argument("cmd", choices=["plan", "inventory", "install", "approvals", "apply", "check", "init", "upgrade", "remove", "join", "prove", "drift"])
     ap.add_argument("--target", required=True)
     ap.add_argument("--kitdir", default=DEFAULT_KITDIR)
     ap.add_argument("--project", default="")
@@ -780,6 +797,10 @@ def main(argv=None) -> int:
         else:
             print(inventory_md(inv), end="")
         return 0
+    if a.cmd == "drift":
+        d = drift(target)
+        print("\n".join(d) if d else "no drift: the installed copy equals the kit source")
+        return 1 if d else 0
     if a.cmd in ("upgrade", "remove", "join", "prove"):
         if a.cmd == "upgrade":
             rc, msgs = upgrade(target, a.dry_run)
@@ -819,7 +840,7 @@ def main(argv=None) -> int:
             print("say what was approved: --approve all | --approve 1.1,hooks", file=sys.stderr)
             return 2
         who = git(target, "config", "user.name").stdout.strip() or os.environ.get("USER", "unknown")
-        rc, msgs, applied = apply_approved(target, p, a.approve, who, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
+        rc, msgs, applied = apply_approved(target, p, a.approve, who, K.now().strftime("%Y-%m-%dT%H:%MZ"))
         print("\n".join(msgs))
         if rc == 0 and a.base != "HEAD":
             bad = additions_only(target, a.base, allowed=tuple(applied))

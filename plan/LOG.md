@@ -42,3 +42,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `kit` | Private windows and forget: markers are local, unreadable markers stop recording | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | backfill.py draft/accept (no model); viewer table-only queue and day timeline | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | adopt.py init, upgrade, remove, join, prove; status.py drift report; optional CI workflow | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | Guardrails Z2, Z4, Z5 as tests; adopt.py drift; COLLAB_NOW for reproducible histories | task:2026-12-02-build-backlog |
