@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session_notice.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/collab_session_notice.sh",
             "timeout": 5
           }
         ]
@@ -16,13 +16,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/log_reminder.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/collab_log_reminder.sh",
             "timeout": 10,
             "statusMessage": "Checking the LOG has today's row..."
           },
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run_guarded.sh usage-ledger python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/collab_run_guarded.sh usage-ledger python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
             "timeout": 20
           }
         ]
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run_guarded.sh usage-ledger python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/collab_run_guarded.sh usage-ledger python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook",
             "timeout": 20
           }
         ]

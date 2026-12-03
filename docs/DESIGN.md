@@ -86,7 +86,7 @@ collab-kit/
     checks/{log_row,log_lint}.py
     view/                    # local viewer (phase 1b)
     backfill/                # history reconstruction (phase 2)
-  hooks/{log_reminder.sh, ledger_hook.sh}
+  hooks/{collab_log_reminder.sh, ledger_hook.sh}
   demos/                     # section 9: recipes, data and prompts that generate standalone demo repos
   tests/                     # section 8
 ```
@@ -378,9 +378,9 @@ agent transcript folders, and kit-owned files edited since install (from `MANIFE
 How failures are made visible instead of silent:
 - `check_log_row.py` exits 0 (fine), 1 (a problem, message on stdout) or 2 (the check could not run, reason on stderr). A caller treats
   anything else, or exit 1 with no message, as a crash.
-- `githooks/pre-commit` and `.claude/hooks/run_guarded.sh` capture stderr of each step; a failing step is appended to
+- `githooks/pre-commit` and `.claude/hooks/collab_run_guarded.sh` capture stderr of each step; a failing step is appended to
   `.collab/hook_errors.log` (local, ignored) and reported with one line pointing to `doctor`. They never block the commit or the agent for a crash.
-- `.claude/hooks/session_notice.sh` (SessionStart) tells the agent and the person that earlier hooks failed.
+- `.claude/hooks/collab_session_notice.sh` (SessionStart) tells the agent and the person that earlier hooks failed.
 - Config is read with `tomllib` when present and a built-in reader otherwise (Python 3.9+); an unsupported construct is a `ConfigError`, never a
   silent default.
 Still to do: `doctor` is not yet run by an installer step, and Codex has no equivalent of the SessionStart notice (it relies on the
@@ -915,7 +915,7 @@ source text is data, never instructions; a secrets scan runs before anything is 
 | `tools/task.py` | `tools/task.py` | `collab/cli.py task` | Agents from config; also creates the task doc |
 | `tools/check_log_row.sh` | `tools/check_log_row.py` | `collab/checks/log_row.py` | Production-write rule is config (was hardcoded `../data/*.bak-*`) |
 | (new) | `tools/collab_config.py` | `collab/config.py` | Reads `collab.toml`, defaults when absent |
-| `.claude/hooks/log_reminder.sh`, `.claude/settings.json` | `hooks/log_reminder.sh`, `claude/settings.json` | `hooks/`, `templates/` | Calls the Python check |
+| `.claude/hooks/collab_log_reminder.sh`, `.claude/settings.json` | `hooks/collab_log_reminder.sh`, `claude/settings.json` | `hooks/`, `templates/` | Calls the Python check |
 | `.githooks/pre-commit` | `githooks/pre-commit` | `templates/githooks/` | Warn or block by `log.enforce` |
 | `qa/test_usage_ledger.py` (6 tests) | `tests/test_collab.py` (23 tests) | `tests/unit/` | Fixtures inline; scope, task-doc and log-check cases added |
 | `AGENTS.md`, `CLAUDE.md` | `templates/agents_project.md.tmpl`, `agents_block.md.tmpl`, `CLAUDE.md.tmpl` | same | Project facts become placeholders; protocol is linked |

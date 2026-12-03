@@ -101,7 +101,7 @@ class Install(Repo):
                     "AGENTS.md", "CLAUDE.md", "collab.toml", ".claude/settings.json", ".githooks/pre-commit"):
             self.assertTrue((self.t / rel).exists(), rel)
         self.assertTrue(os.access(self.t / ".githooks" / "pre-commit", os.X_OK))
-        self.assertTrue(os.access(self.t / ".claude" / "hooks" / "run_guarded.sh", os.X_OK))
+        self.assertTrue(os.access(self.t / ".claude" / "hooks" / "collab_run_guarded.sh", os.X_OK))
         everything = "\n".join(f.read_text() for f in self.t.rglob("*") if f.is_file() and ".git/" not in str(f) and f.suffix != ".pyc")
         self.assertNotIn("{{project}}", everything)
         self.assertNotIn("{{adoption_status}}", everything)
@@ -199,7 +199,7 @@ class Install(Repo):
         merged = json.loads([pr for pr in p.proposals if pr["path"] == ".claude/settings.json"][0]["new"])
         cmds = [h["command"] for g in merged["hooks"]["Stop"] for h in g["hooks"]]
         self.assertIn("mine.sh", cmds)
-        self.assertTrue(any("log_reminder.sh" in c for c in cmds))
+        self.assertTrue(any("collab_log_reminder.sh" in c for c in cmds))
         self.assertEqual(merged["permissions"], {"allow": ["Bash(ls)"]})
         self.assertEqual(A.merge_settings(merged, merged), merged)      # merging twice adds nothing
 

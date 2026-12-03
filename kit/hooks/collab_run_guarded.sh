@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run a kit command for a hook; never fail the caller, never fail silently.
-#   run_guarded.sh <name> <command...>      (stdin passes through to the command)
+#   collab_run_guarded.sh <name> <command...>      (stdin passes through to the command)
 # On a non-zero exit the stderr tail goes to .collab/hook_errors.log and one line to this hook's stderr. Exit is always 0.
 name=$1; shift
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"

@@ -151,7 +151,7 @@ class Remove(Installed):
         rc, msgs = A.remove(self.t, True)
         self.assertEqual(rc, 0)
         self.assertFalse((self.t / "collab/usage_ledger.py").exists())
-        self.assertFalse((self.t / ".claude/hooks/run_guarded.sh").exists())
+        self.assertFalse((self.t / ".claude/hooks/collab_run_guarded.sh").exists())
         self.assertEqual((self.t / "collab/task.py").read_text(), "# edited\n")
         for kept in ("collab.toml", "plan/LOG.md", "plan/open_work_next.md", "plan/usage/2026-01_t.csv", "README.md"):
             self.assertTrue((self.t / kept).exists(), kept)

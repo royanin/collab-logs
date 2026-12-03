@@ -443,7 +443,7 @@ class Hooks(unittest.TestCase):
         (self.root / ".githooks").mkdir()
         (self.root / ".claude/hooks").mkdir(parents=True)
         shutil.copy(KIT / "githooks/pre-commit", self.root / ".githooks/pre-commit")
-        for f in ("log_reminder.sh", "run_guarded.sh", "session_notice.sh"):
+        for f in ("collab_log_reminder.sh", "collab_run_guarded.sh", "collab_session_notice.sh"):
             shutil.copy(KIT / "hooks" / f, self.root / ".claude/hooks" / f)
         for f in list((self.root / ".githooks").iterdir()) + list((self.root / ".claude/hooks").iterdir()):
             f.chmod(f.stat().st_mode | stat.S_IXUSR)
@@ -506,7 +506,7 @@ class Hooks(unittest.TestCase):
     def test_stop_hook_blocks_once_says_so_when_the_check_cannot_run_and_respects_stop_hook_active(self):
         (self.root / "collab.toml").write_text('[production_write]\nglobs = ["flag-{today}"]\n')
         (self.root / f"flag-{self.today}").write_text("")
-        hook = ".claude/hooks/log_reminder.sh"
+        hook = ".claude/hooks/collab_log_reminder.sh"
         r = self.sh(hook, inp="{}")
         self.assertEqual(_json.loads(r.stdout)["decision"], "block")
         self.assertEqual(self.sh(hook, inp='{"stop_hook_active": true}').stdout, "")
@@ -517,7 +517,7 @@ class Hooks(unittest.TestCase):
         self.assertEqual(len(self.errlog()), 1)
 
     def test_run_guarded_passes_stdin_through_logs_failures_and_always_exits_0(self):
-        guard = ".claude/hooks/run_guarded.sh"
+        guard = ".claude/hooks/collab_run_guarded.sh"
         r = self.sh(f"{guard} copy sh -c \'cat > got.txt\'", inp="hello")
         self.assertEqual((r.returncode, (self.root / "got.txt").read_text(), self.errlog()), (0, "hello", []))
         r = self.sh(f"{guard} failing sh -c \'echo oops >&2; exit 3\'")
@@ -529,17 +529,17 @@ class Hooks(unittest.TestCase):
         (self.root / "collab.toml").write_text(f"[tasks]\nnudge = {'true' if on else 'false'}\n")
 
     def test_session_notice_is_silent_when_clean_and_valid_json_when_not(self):
-        hook = ".claude/hooks/session_notice.sh"
+        hook = ".claude/hooks/collab_session_notice.sh"
         self.nudge(False)
         self.assertEqual(self.sh(hook).stdout, "")
-        self.sh(f"{self.root}/.claude/hooks/run_guarded.sh t sh -c \'echo \"bad \\\"quote\\\"\" >&2; exit 1\'")
+        self.sh(f"{self.root}/.claude/hooks/collab_run_guarded.sh t sh -c \'echo \"bad \\\"quote\\\"\" >&2; exit 1\'")
         out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]
         self.assertEqual(out["hookEventName"], "SessionStart")
         self.assertIn("1 hook error(s)", out["additionalContext"])
         self.assertNotIn("no task is active", out["additionalContext"])
 
     def test_session_hint_appears_without_an_active_task_and_stops_once_one_starts(self):
-        hook = ".claude/hooks/session_notice.sh"
+        hook = ".claude/hooks/collab_session_notice.sh"
         self.nudge(True)
         out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("no task is active for t", out)
@@ -550,11 +550,11 @@ class Hooks(unittest.TestCase):
         self.assertIn("no task is active", self.sh(hook).stdout)
 
     def test_session_hint_can_be_switched_off_and_joins_an_error_notice(self):
-        hook = ".claude/hooks/session_notice.sh"
+        hook = ".claude/hooks/collab_session_notice.sh"
         self.nudge(False)
         self.assertEqual(self.sh(hook).stdout, "")
         self.nudge(True)
-        self.sh(f"{self.root}/.claude/hooks/run_guarded.sh t sh -c \'echo boom >&2; exit 1\'")
+        self.sh(f"{self.root}/.claude/hooks/collab_run_guarded.sh t sh -c \'echo boom >&2; exit 1\'")
         out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("hook error(s)", out)
         self.assertIn("no task is active", out)
@@ -579,7 +579,7 @@ class Hooks(unittest.TestCase):
 
     def test_a_task_hint_that_cannot_run_is_logged_not_silent(self):
         self.nudge(True)
-        self.sh(".claude/hooks/session_notice.sh", broken=True)
+        self.sh(".claude/hooks/collab_session_notice.sh", broken=True)
         self.assertRegex((self.root / ".collab/hook_errors.log").read_text(), r"task-hint\trc=1")
 
 
