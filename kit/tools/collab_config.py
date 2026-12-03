@@ -34,6 +34,7 @@ DEFAULTS: dict = {
     # Paths that are samples, not this project's records: never read them to classify docs or rebuild history.
     "inventory": {"ignore": ["**/templates/**", "**/examples/**", "demos/**"]},
     "agents": {"enabled": ["claude", "codex"]},
+    "secrets": {"precommit": False},        # warn in pre-commit when a commit adds something that looks like a secret (noisy; opt in)
     "areas": {},                            # path prefix -> LOG area for the backfill, e.g. "docs/" = "docs" (else the top-level folder)
     "status": {"stale_task_days": 14, "uncommitted_hours": 24},     # `status.py` drift thresholds
     "usage": {"expiry_warn_days": 20},      # doctor warns when an unrecorded transcript is this old (agents may delete theirs after about 30 days)

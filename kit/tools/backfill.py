@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import collab_config as K  # noqa: E402
 import lint_log  # noqa: E402
+import secrets_scan  # noqa: E402
 
 SEP = "\x1e"
 
@@ -82,7 +83,10 @@ def row_for(cl: dict, max_chars: int) -> tuple:
     more = f" (+{len(hashes) - 1} more commits)" if len(hashes) > 1 else ""
     fixed = f"| {cl['date']} | `{cl['area']}` |  | {pointer} |"
     budget = max(20, max_chars - len(fixed) - len(more) - 2)
-    text, trimmed = cut(cl["commits"][0]["subject"], budget)
+    subject = cl["commits"][0]["subject"]
+    if secrets_scan.scan_text(subject):
+        subject = "[redacted: a possible secret was in the commit subject; read the commit]"      # a draft must never copy a secret into the LOG
+    text, trimmed = cut(subject, budget)
     return f"| {cl['date']} | `{cl['area']}` | {text}{more} | {pointer} |", trimmed
 
 
@@ -127,6 +131,9 @@ def accept(root: Path, review_file: Path) -> tuple:
     if not rows:
         return 1, "no rows are marked [x]"
     rows = sorted(rows, key=lambda r: r.split("|")[1].strip()[:10])
+    leaks = [(i + 1, kind) for i, r in enumerate(rows) for _, kind in secrets_scan.scan_text(r)]
+    if leaks:
+        return 1, "not accepted: row(s) look like they contain a secret (" + ", ".join(f"row {i}: {k}" for i, k in leaks) + "); edit them out first"
     probs = lint_log.lint(["| Date | Area | What | Pointer |", "|---|---|---|---|"] + rows, int(cfg["log"]["row_max_chars"]))
     if probs:
         return 1, "not accepted:\n" + "\n".join(f"  row {n - 2}: {m}" for n, m in probs)

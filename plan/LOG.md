@@ -46,3 +46,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `demo-a` | make_demo with demos A and B (scripted), check_demo, guardrails Z1 and Z7, Z6 script | task:2026-12-02-build-backlog |
 | 2026-12-02 | `meta` | Z6 extractability passes: kit splits out with history, tests pass, both demos build from it | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | Transcript contract tests; a changed format now fails loudly instead of recording zeros | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | secrets_scan: used by backfill and context candidates, opt-in pre-commit warning | task:2026-12-02-build-backlog |

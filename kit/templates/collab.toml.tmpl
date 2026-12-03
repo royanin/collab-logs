@@ -30,6 +30,9 @@ ignore = ["**/templates/**", "**/examples/**", "demos/**"]
 # "docs/" = "docs"
 # "src/" = "code"
 
+[secrets]
+precommit = false                  # true: pre-commit warns when a commit adds something that looks like a secret (the scan has false positives)
+
 [status]                           # thresholds for status.py (the drift report)
 stale_task_days = 14               # an open task doc with no commit for this long is stale
 uncommitted_hours = 24             # record files modified but uncommitted for this long are reported

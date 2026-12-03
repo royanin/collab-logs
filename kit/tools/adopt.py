@@ -35,12 +35,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import collab_config as K  # noqa: E402
 import usage_ledger as L  # noqa: E402
+import secrets_scan  # noqa: E402
 
 KIT = HERE.parent                          # kit/
 BLOCK_RE = re.compile(r"<!-- collab:begin.*?<!-- collab:end -->\n?", re.S)
 INSTALL_KEYS = ("project", "adoption_status")      # other {{ }} (task, user, date) are filled later by task.py; leave them
 DEFAULT_KITDIR = "collab"
-CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "lint_log.py", "backfill.py", "status.py", "doctor.py", "view.py"]
+CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "lint_log.py", "backfill.py", "secrets_scan.py", "status.py", "doctor.py", "view.py"]
 DOC_EXT = (".md", ".txt", ".rst")
 
 
@@ -411,7 +412,7 @@ def context_candidates(target: Path) -> list:
             found.append((rel + "/", "folder of notes or decisions"))
     for f in sorted(target.glob("**/*.txt")):
         rel = str(f.relative_to(target))
-        if ".git/" in rel or rel.startswith(("node_modules", ".venv")):
+        if ".git/" in rel or rel.startswith(("node_modules", ".venv")) or secrets_scan.credential_path(rel):
             continue
         if re.search(r"(^|/)\d{4}-\d{2}-\d{2}-\d{6}-.+\.txt$", rel) or "export" in f.name.lower():
             found.append((rel, "looks like a saved conversation export"))
@@ -442,7 +443,8 @@ def approvals_md(target: Path, p: Plan, inv: dict) -> str:
         out += ["", f"### {n}.{p.proposals.index(pr) + 1} `{pr['path']}`: {pr['why']}", f"<!-- proposal-hash:{proposal_hash(pr)} -->", "```diff", diff_text(pr["path"], pr["old"], pr["new"]).rstrip("\n"), "```"]
     n += 1
     out += ["", f"## {n}. Gate A: folders and files the backfill may read (outside the repo, or inside it beyond the docs inventory)",
-            "Nothing is pre-selected. The content of anything you approve is sent to the model provider; approve the narrowest folder.", ""]
+            "Nothing is pre-selected. The content of anything you approve is sent to the model provider; approve the narrowest folder.",
+            "Credential-like files (`.env`, keys, `credentials*`) are never read, even inside an approved folder, and drafts are scanned for secrets before they are accepted.", ""]
     for path, why in context_candidates(target):
         out.append(f"- [ ] `{path}`: {why}")
     out += ["- [ ] other (write a path, or say none): ______", "- Exclusions (paths never to read): ______", ""]

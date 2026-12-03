@@ -32,4 +32,12 @@ if [ $rc -eq 1 ]; then
 elif [ $rc -ne 0 ]; then
   note lint-log $rc "$tmp"
 fi
+# 4. opt-in secrets scan of the lines this commit adds ([secrets] precommit = true): a warning, or a block when `log.enforce = true`.
+if [ "$(cfg secrets.precommit)" = "true" ]; then
+  hits=$(python3 "$root/tools/secrets_scan.py" --staged 2>"$tmp"); rc=$?
+  if [ $rc -eq 1 ]; then
+    if [ "$(cfg log.enforce)" = "true" ]; then echo "ERROR (pre-commit): possible secret in this commit:" >&2; echo "$hits" >&2; rm -f "$tmp"; exit 1; fi
+    echo "WARNING (pre-commit): possible secret in this commit (file and kind only, never the value):" >&2; echo "$hits" >&2
+  elif [ $rc -ne 0 ]; then note secrets-scan $rc "$tmp"; fi
+fi
 rm -f "$tmp"; exit 0

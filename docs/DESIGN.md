@@ -842,6 +842,8 @@ Kinds of source worth offering, detected by name and date only (never by reading
 (for Claude Code, `~/.claude/projects/<project>/memory/`); conversation exports (the `/export` text files that sit in some repo roots); agent
 transcript folders for sessions launched in a different directory; another repository's log.
 
+*Built 2026-12-02: `kit/tools/secrets_scan.py` (11 tests). Backfill drafts mask a subject that looks like it holds a secret and `accept` refuses a row that does; credential-like file names (`.env*`, keys, `credentials*`) are never offered as sources; an opt-in pre-commit scan of added lines exists (`[secrets] precommit`). It is a safety net with false positives and false negatives, not a guarantee.*
+
 **Rules for any context source** (extends 11.4): named explicitly by the person; read-only; each listed on the approval list with its path and a
 note that the content is sent to the model provider; output is `inferred:<source>` rows and draft task docs, never copied verbatim; a secrets scan runs before
 anything is committed; the person reviews every draft (step 6).
