@@ -35,7 +35,7 @@ KIT = HERE.parent                          # kit/
 BLOCK_RE = re.compile(r"<!-- collab:begin.*?<!-- collab:end -->\n?", re.S)
 INSTALL_KEYS = ("project", "adoption_status")      # other {{ }} (task, user, date) are filled later by task.py; leave them
 DEFAULT_KITDIR = "collab"
-CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "doctor.py", "view.py"]
+CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "lint_log.py", "doctor.py", "view.py"]
 DOC_EXT = (".md", ".txt", ".rst")
 
 
@@ -281,7 +281,7 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
             p.proposals.append({"path": ".githooks/pre-commit", "kind": "chain", "old": old, "new": old.rstrip("\n") + "\n" + call + "\n",
                                 "why": "usage recording and the LOG check run after the existing hook, which is otherwise untouched." + early})
     # .gitignore / .gitattributes: proposals only, computed rather than assumed (F6)
-    probe = [f"{p.records['usage']}/x.csv", f"{p.records['usage']}/tasks.jsonl", ".collab/x", ".claude/settings.local.json"]
+    probe = [f"{p.records['usage']}/x.csv", f"{p.records['usage']}/tasks_x.jsonl", ".collab/x", ".claude/settings.local.json"]
     ign = [git(target, "check-ignore", "-q", f).returncode == 0 for f in probe]
     gi = target / ".gitignore"
     old = gi.read_text() if gi.exists() else ""

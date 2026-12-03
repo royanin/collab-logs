@@ -4,6 +4,7 @@
     python3 tools/task.py start <slug> [--agent any|claude|codex] [--no-doc]   # work on <slug> from now on
     python3 tools/task.py end   [--agent ...]                                  # back to 'unassigned'
     python3 tools/task.py status
+    python3 tools/task.py split-journal                # one-time: move the old shared tasks.jsonl into per-person tasks_<user>.jsonl
     python3 tools/task.py hint [--agent claude]     # one line if the current user has no active task (used by the SessionStart hook)
 
 The slug is the join key: put `task:<slug>` in the pointer cell of the LOG row for that work. A task may span many
@@ -57,6 +58,30 @@ def hint(me: str, agent: str) -> int:
     return 0
 
 
+def split_journal() -> int:
+    """Q8 migration: copy each event of the old shared journal into its author's own file, then rename the old file to
+    tasks.jsonl.migrated (kept, no longer read). Events already present in the personal file are not duplicated."""
+    if not C.TASKS.exists():
+        print("no shared tasks.jsonl: nothing to do")
+        return 0
+    n = 0
+    for line in C.TASKS.read_text().splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        dest = C.tasks_file(e.get("git_user") or "unknown")
+        have = set(dest.read_text().splitlines()) if dest.exists() else set()
+        if line not in have:
+            C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
+            with open(dest, "a") as f:
+                f.write(line + "\n")
+            n += 1
+    C.TASKS.rename(C.TASKS.with_name(C.TASKS.name + ".migrated"))
+    print(f"split {n} event(s) into per-person journals; old file kept as {C.TASKS.name}.migrated")
+    return 0
+
+
 def main(argv=None) -> int:
     agents = ["any"] + list(C.CFG["agents"]["enabled"])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -64,6 +89,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("start"); s.add_argument("slug"); s.add_argument("--agent", default="any"); s.add_argument("--no-doc", action="store_true")
     e = sub.add_parser("end"); e.add_argument("--agent", default="any")
     sub.add_parser("status")
+    sub.add_parser("split-journal")
     h = sub.add_parser("hint"); h.add_argument("--agent", default="claude")
     a = ap.parse_args(argv)
     me = C.git_user()
@@ -72,6 +98,8 @@ def main(argv=None) -> int:
         now = datetime.now(timezone.utc)
         print(f"{me}: " + ", ".join(f"{g} -> {C.task_at(ev, now, g)}" for g in agents[1:]))
         return 0
+    if a.cmd == "split-journal":
+        return split_journal()
     if a.cmd == "hint":
         return hint(me, a.agent)
     if a.agent not in agents:
@@ -82,7 +110,7 @@ def main(argv=None) -> int:
     row = {"ts": C.iso(now), "event": a.cmd, "task": a.slug if a.cmd == "start" else C.UNASSIGNED,
            "agent": a.agent, "git_user": me, "os_user": C.os_user()}
     C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
-    with open(C.TASKS, "a") as f:
+    with open(C.tasks_file(me), "a") as f:
         f.write(json.dumps(row) + "\n")
     print(f"{a.cmd}: {row['task']} (agent={a.agent}, user={me})")
     if a.cmd == "start" and not a.no_doc:

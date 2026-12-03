@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -334,6 +335,85 @@ class Doctor(Project):
         self.assertEqual(self.levels()["kit files"], "WARN")
 
 
+class LogLint(unittest.TestCase):
+    import lint_log as LL
+
+    ROWS = ["| Date | Area | What | Pointer |", "|---|---|---|---|",
+            "| 2026-01-02 | `a` | one | task:x |", "| 2026-01-03 | `b` | two | task:y |"]
+
+    def test_clean_log_has_no_problems(self):
+        self.assertEqual(self.LL.lint(self.ROWS), [])
+
+    def test_long_row_bad_date_missing_cells_and_prose_are_reported(self):
+        rows = self.ROWS + ["| 2026-01-04 | `a` | " + "x" * 160 + " | p |", "| 2026-13-40 | `a` | bad date | p |",
+                            "| 2026-01-05 | `a` | only three |", "| 2026-01-06 | | no area | p |", "| 2026-01-07 | `a` | no pointer | |",
+                            "A paragraph that does not belong here."]
+        msgs = [m for _, m in self.LL.lint(rows)]
+        self.assertTrue(any("characters (limit 150)" in m for m in msgs))
+        self.assertEqual(sum("not a valid row" in m for m in msgs), 2)
+        self.assertTrue(any(m == "empty area" for m in msgs))
+        self.assertTrue(any("empty pointer" in m for m in msgs))
+        self.assertTrue(any("not a table row" in m for m in msgs))
+
+    def test_date_order_ranges_and_equal_dates(self):
+        ok = self.ROWS + ["| 2026-01-03 | `a` | same day | p |", "| 2026-09-08/09 | `a` | range | p |"]
+        self.assertEqual(self.LL.lint(ok), [])
+        late = self.ROWS + ["| 2026-01-01 | `a` | goes back | p |"]
+        self.assertIn("earlier than the row above", self.LL.lint(late)[0][1])
+
+    def test_only_limits_the_report_but_order_still_uses_the_rows_above(self):
+        rows = self.ROWS + ["| 2026-01-01 | `a` | goes back | p |", "| 2026-01-09 | `a` | " + "y" * 200 + " | p |"]    # lines 5 and 6
+        self.assertEqual([n for n, _ in self.LL.lint(rows)], [5, 6])
+        self.assertEqual([n for n, _ in self.LL.lint(rows, only={6})], [6])
+        self.assertIn("earlier than", self.LL.lint(rows, only={5})[0][1])
+        self.assertEqual(self.LL.lint(rows, only=set()), [])
+
+    def test_rows_before_the_table_header_are_ignored(self):
+        self.assertEqual(self.LL.lint(["| 2026-01-01 | prose example in the conventions | x |"] + self.ROWS), [])
+
+
+class Journal(Project):
+    """Q8: one task journal per person."""
+    def ev(self, user, task, ts="2026-01-01T10:00:00.000Z", event="start", agent="any"):
+        return json.dumps({"ts": ts, "event": event, "task": task, "agent": agent, "git_user": user, "os_user": "x"})
+
+    def test_start_writes_the_personal_file_not_the_shared_one(self):
+        with unittest.mock.patch.object(C, "git_user", return_value="Ann Lee"):
+            T.main(["start", "2026-01-01-a", "--no-doc"])
+        self.assertTrue((C.USAGE_DIR / "tasks_Ann-Lee.jsonl").exists())
+        self.assertFalse(C.TASKS.exists())
+
+    def test_two_people_never_share_a_file_and_each_sees_only_their_own_task(self):
+        with unittest.mock.patch.object(C, "git_user", return_value="Ann"):
+            T.main(["start", "2026-01-01-ann", "--no-doc"])
+        with unittest.mock.patch.object(C, "git_user", return_value="Bob"):
+            T.main(["start", "2026-01-01-bob", "--no-doc"])
+        self.assertEqual(sorted(f.name for f in C.USAGE_DIR.glob("tasks_*.jsonl")), ["tasks_Ann.jsonl", "tasks_Bob.jsonl"])
+        now = datetime.now(timezone.utc)
+        self.assertEqual(C.task_at(C.load_events("Ann"), now, "claude"), "2026-01-01-ann")
+        self.assertEqual(C.task_at(C.load_events("Bob"), now, "claude"), "2026-01-01-bob")
+        self.assertEqual(len(C.load_events()), 2)
+
+    def test_the_old_shared_file_is_still_read(self):
+        C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
+        C.TASKS.write_text(self.ev("Ann", "2026-01-01-old") + "\nnot json\n")
+        self.assertEqual([e["task"] for e in C.load_events("Ann")], ["2026-01-01-old"])
+
+    def test_split_journal_moves_events_once_and_keeps_the_old_file(self):
+        C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
+        C.TASKS.write_text(self.ev("Ann", "t1") + "\n" + self.ev("Bob", "t2", "2026-01-01T11:00:00.000Z") + "\n")
+        self.assertEqual(T.split_journal(), 0)
+        self.assertFalse(C.TASKS.exists())
+        self.assertTrue((C.USAGE_DIR / "tasks.jsonl.migrated").exists())
+        self.assertEqual([e["task"] for e in C.load_events("Ann")], ["t1"])
+        self.assertEqual([e["task"] for e in C.load_events("Bob")], ["t2"])
+        self.assertEqual(len(C.load_events()), 2)                       # not read twice
+        self.assertEqual(T.split_journal(), 0)                           # nothing left to do
+
+    def test_user_names_become_safe_file_names(self):
+        self.assertEqual(C.user_slug("A/B c"), "A-B-c")
+
+
 @unittest.skipUnless(shutil.which("git") and shutil.which("bash") and shutil.which("jq"), "needs git, bash and jq")
 class Hooks(unittest.TestCase):
     """The shell hooks, run for real in a throwaway git repo with the kit in its source layout (tools/)."""
@@ -459,6 +539,24 @@ class Hooks(unittest.TestCase):
         out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("hook error(s)", out)
         self.assertIn("no task is active", out)
+
+    def test_precommit_lints_only_the_rows_a_commit_adds(self):
+        log = self.root / "plan/LOG.md"
+        old = "| Date | Area | What | Pointer |\n|---|---|---|---|\n| 2026-01-01 | `a` | " + "z" * 200 + " | p |\n"
+        log.write_text(old)
+        self.sh("git add -A && git commit -q -m base --no-verify")
+        log.write_text(old + "| 2026-01-02 | `a` | fine | task:x |\n")
+        r = self.sh("git add -A && git commit -m ok")
+        self.assertNotIn("LOG lint", r.stderr)                                # the old long row is not judged again
+        log.write_text(log.read_text() + "| 2026-01-03 | `a` | " + "w" * 200 + " | p |\n")
+        r = self.sh("git add -A && git commit -m long")
+        self.assertIn("WARNING (pre-commit): LOG lint", r.stderr)
+        self.assertEqual(r.returncode, 0)
+        (self.root / "collab.toml").write_text("[log]\nenforce = true\n")
+        log.write_text(log.read_text() + "| 2026-01-04 | `a` | " + "v" * 200 + " | p |\n")
+        r = self.sh("git add -A && git commit -m blocked")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("ERROR (pre-commit): LOG lint", r.stderr)
 
     def test_a_task_hint_that_cannot_run_is_logged_not_silent(self):
         self.nudge(True)

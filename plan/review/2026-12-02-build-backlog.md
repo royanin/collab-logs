@@ -17,3 +17,5 @@ upgrade, remove, join, status) -> D (guardrails, make_demo, demos). Stop and say
 
 ## Log of work
 - 2026-12-02: nudge done: `task.py hint`, SessionStart hint, `[tasks] nudge`, viewer "unassigned sessions" view. 102 tests.
+- 2026-12-02: C1 done: `usage_common.tasks_file/journal_files`, `task.py split-journal`, pre-commit and snippet updated; old shared file still read. 6 tests.
+- 2026-12-02: C2 done: `lint_log.py` (shape, length, date order), staged-only mode in pre-commit, checked on this repo's own LOG (it caught 5 of my rows over 150). 6 tests; suite 114 on 3.9 and 3.12.

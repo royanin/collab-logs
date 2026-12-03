@@ -106,6 +106,12 @@ class Parsing(Proj):
         self.assertTrue(rels["templates/LOG.md"])
         self.assertFalse(rels["README.md"])
 
+    def test_per_person_journals_are_read_too(self):
+        (self.t / "plan/usage/tasks_Pat.jsonl").write_text('{"ts":"2026-01-03T09:00:00Z","event":"start","task":"2026-01-03-pat","agent":"codex","git_user":"Pat"}\n')
+        d = V.Data(self.t)
+        self.assertIn("2026-01-03-pat", d.slugs())
+        self.assertIn(("Pat (codex)", "2026-01-03-pat"), V.active_tasks(d))
+
     def test_adoption_status_and_usage_totals(self):
         self.assertEqual(self.data.adoption, "in-progress")
         s = V.sums(self.data.usage)

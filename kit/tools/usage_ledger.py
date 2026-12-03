@@ -8,7 +8,7 @@
 
 Output: <records.usage>/<yyyy-mm>_<git user>.csv (default plan/usage), one row per (date, agent, session, task, model, effort), upserted. Per-user
 files do not conflict between collaborators. Idempotent: a watermark (`through_ts` per agent+session) means a call is
-counted once however often this runs. Attribution to a task is per call, by timestamp, from <records.usage>/tasks.jsonl
+counted once however often this runs. Attribution to a task is per call, by timestamp, from the task journals <records.usage>/tasks_<user>.jsonl
 (tools/task.py); calls outside any task go to `unassigned`.
 
 Normalised columns (the vendors count differently):
@@ -157,7 +157,7 @@ def watermarks() -> dict[tuple[str, str], str]:
 
 
 def user_file(month: str, user: str) -> Path:
-    return C.USAGE_DIR / f"{month}_{re.sub(r'[^A-Za-z0-9._-]+', '-', user)}.csv"
+    return C.USAGE_DIR / f"{month}_{C.user_slug(user)}.csv"
 
 
 def slice_transcript(t: Transcript, wm: str, events: list[dict], me: str, osu: str) -> dict[tuple, dict]:

@@ -31,8 +31,10 @@ Triggers are events that already force a stop, not spare-attention moments:
 
 | Date | Area | What happened | Pointer |
 |---|---|---|---|
-| 2026-12-02 | `kit` | adopt.py: plan, inventory, install, approvals, apply, check; 24+8 tests; chain-hook bug fixed | task:2026-12-02-build-backlog; `kit/tools/adopt.py` |
-| 2026-12-02 | `docs` | Rehearsal 2 on a fresh clone with the real installer: 0 files modified, both agents pass, ledger records | task:2026-12-02-build-backlog; `docs/notes/2026-12-02_rehearsal2.md` |
-| 2026-12-02 | `kit` | view.py: read-only viewer (overview, LOG, queue, tasks, usage, docs), row and commit pages, filters auto-apply | task:2026-12-02-build-backlog; `kit/tools/view.py` |
-| 2026-12-02 | `decision` | Q13: local web interface, read-only first (phase 1b), consent pages with the backfill (phase 2) | task:2026-12-02-build-backlog; `docs/DESIGN.md` |
-| 2026-12-02 | `kit` | Unassigned-usage nudge: SessionStart hint when no task is active (tasks.nudge), viewer link to unassigned sessions | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | adopt.py: plan, inventory, install, approvals, apply, check | task:2026-12-02-build-backlog |
+| 2026-12-02 | `docs` | Rehearsal 2 on a fresh clone: 0 files modified, both agents pass, ledger records | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | view.py: read-only viewer, row and commit pages, filters apply on change | task:2026-12-02-build-backlog |
+| 2026-12-02 | `decision` | Q13: local web interface, read-only first, consent pages with the backfill | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | Unassigned-usage nudge: SessionStart hint and viewer link to unassigned sessions | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | Q8 done: per-person task journals, split-journal migration | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | LOG lint (row shape, length, date order) in pre-commit, warn-only | task:2026-12-02-build-backlog |

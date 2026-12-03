@@ -16,12 +16,20 @@ usage=$(cfg records.usage); usage=${usage:-plan/usage}
 tmp=$(mktemp)
 python3 "$root/tools/usage_ledger.py" record --sweep --quiet 2>"$tmp" >/dev/null; rc=$?
 [ $rc -ne 0 ] && note usage-ledger $rc "$tmp"
-git -C "$root" add -- "$usage"/*.csv "$usage"/tasks.jsonl 2>/dev/null || true
+git -C "$root" add -- "$usage"/*.csv "$usage"/tasks*.jsonl 2>/dev/null || true
 msg=$(python3 "$root/tools/check_log_row.py" "$root" --staged 2>"$tmp"); rc=$?
 if [ $rc -eq 1 ] && [ -n "$msg" ]; then
   if [ "$(cfg log.enforce)" = "true" ]; then echo "ERROR (pre-commit): $msg" >&2; rm -f "$tmp"; exit 1; fi
   echo "WARNING (pre-commit): $msg" >&2
 elif [ $rc -ne 0 ]; then
   note check-log-row $rc "$tmp"
+fi
+# 3. LOG lint on the rows this commit adds (shape, length, date order): a warning, or a block when `log.enforce = true`.
+lint=$(python3 "$root/tools/lint_log.py" --staged 2>"$tmp"); rc=$?
+if [ $rc -eq 1 ]; then
+  if [ "$(cfg log.enforce)" = "true" ]; then echo "ERROR (pre-commit): LOG lint:" >&2; echo "$lint" >&2; rm -f "$tmp"; exit 1; fi
+  echo "WARNING (pre-commit): LOG lint:" >&2; echo "$lint" >&2
+elif [ $rc -ne 0 ]; then
+  note lint-log $rc "$tmp"
 fi
 rm -f "$tmp"; exit 0

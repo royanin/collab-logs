@@ -17,7 +17,7 @@ import collab_config as K  # noqa: E402
 ROOT = K.find_root()
 CFG = K.load(ROOT)
 USAGE_DIR = ROOT / CFG["records"]["usage"]
-TASKS = USAGE_DIR / "tasks.jsonl"
+TASKS = USAGE_DIR / "tasks.jsonl"            # the old shared journal: still read, never written (Q8)
 UNASSIGNED = "unassigned"
 SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
@@ -60,18 +60,32 @@ def iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
+def user_slug(user: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", user)
+
+
+def tasks_file(user: str) -> Path:
+    """One journal per person (Q8): `<records.usage>/tasks_<user>.jsonl`, so two people never append to the same file."""
+    return USAGE_DIR / f"tasks_{user_slug(user)}.jsonl"
+
+
+def journal_files() -> list:
+    found = sorted(USAGE_DIR.glob("tasks_*.jsonl")) if USAGE_DIR.is_dir() else []
+    return ([TASKS] if TASKS.exists() else []) + found
+
+
 def load_events(user: str | None = None) -> list[dict]:
-    """Task journal, oldest first. One JSON object per line: ts, event(start|end), task, agent, git_user, os_user."""
-    if not TASKS.exists():
-        return []
+    """Task journals (every person's, plus the old shared file if present), oldest first. One JSON object per line:
+    ts, event(start|end), task, agent, git_user, os_user. Unreadable lines are skipped."""
     ev = []
-    for line in TASKS.read_text().splitlines():
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if user is None or e.get("git_user") == user:
-            ev.append(e)
+    for f in journal_files():
+        for line in f.read_text().splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(e, dict) and "ts" in e and (user is None or e.get("git_user") == user):
+                ev.append(e)
     ev.sort(key=lambda e: e["ts"])
     return ev
 

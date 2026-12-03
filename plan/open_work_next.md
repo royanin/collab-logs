@@ -13,8 +13,8 @@ Re-measure a row's claim before acting on it: rows go stale.
 | B1 | `init` (greenfield), `upgrade`, `remove`, `join` | open |  | `plan/review/2026-12-02-build-backlog.md` |
 | B2 | Step 4 automatic check; `collab status` drift report; CI job template | open |  | `plan/review/2026-12-02-build-backlog.md` |
 | B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | open |  | `plan/review/2026-12-02-build-backlog.md` |
-| C1 | Per-user task journal (Q8) | open |  | `plan/review/2026-12-02-build-backlog.md` |
-| C2 | LOG lint: date order, row length | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| C1 | Per-user task journal (Q8) | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
+| C2 | LOG lint: date order, row length | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | C3 | Private window and `forget` | open |  | `plan/review/2026-12-02-build-backlog.md` |
 | C4 | `doctor`: warn when transcripts near expiry; merge usage_ledger_design into DESIGN 6.1-6.5 | open |  | `plan/review/2026-12-02-build-backlog.md` |
 | D1 | Guardrails Z1, Z2, Z4, Z5, Z7 (Z6 extractability dry run last) | open |  | `plan/review/2026-12-02-build-backlog.md` |
