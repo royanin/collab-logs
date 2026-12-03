@@ -11,7 +11,7 @@ model, effort, user; counts only). Grew out of an earlier data-pipeline project 
 | Folder | What it is | Rule |
 |---|---|---|
 | [`kit/`](kit/) | What people install: tools, hooks, templates, protocol, kit tests | Never refers to `demos/` or `plan/` |
-| [`demos/`](demos/) | Recipes that generate small demo repos (not built yet) | Inputs only; demo runs live outside this repo |
+| [`demos/`](demos/) | Recipes that generate small demo repos (scripted mode built; location under review, see `plan/open_work_next.md` E1) | Inputs only; demo runs live outside this repo |
 | [`docs/`](docs/) | Design and reference docs about the kit | Edited on purpose, not appended to |
 | `plan/` (not yet) | This repo's own LOG, queue, task docs and usage ledger | Created when the repo adopts its own kit (after the rehearsal and the `adopt` build) |
 

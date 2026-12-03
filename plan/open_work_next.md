@@ -19,6 +19,6 @@ Re-measure a row's claim before acting on it: rows go stale.
 | C4 | `doctor`: warn when transcripts near expiry; merge usage_ledger_design into DESIGN 6.1-6.5 | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | D1 | Guardrails Z1, Z2, Z4, Z5, Z7 (Z6 extractability dry run last) | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | D2 | `make_demo`, demo A, demo B with answer keys and `check_demo`; transcript contract tests | done for scripted mode 2026-12-02 | live mode, episode prompts and episodes 5-8 not built | `plan/review/2026-12-02-build-backlog.md` |
-| E1 | Owner decisions: second adopter, extraction tool, macOS/Linux only, counts-only default, UTC vs local, sample repo, naming/license/hosting, review/ vs tasks/ | blocked: owner | owner answers | `docs/DESIGN.md` section 14 |
+| E1 | Owner decisions: second adopter, extraction tool, macOS/Linux only, counts-only default, UTC vs local, demos location (leaning separate repo), naming, review/ vs tasks/, self-hosting; license (MIT) and hosting (GitHub) stated 2026-12-03 | blocked: owner | owner answers the multiple-choice list of 2026-12-03 | `docs/DESIGN.md` section 14 |
 | F1 | Conversation export in docs/notes: it is untracked again but still in 11 local commits (since 36f87d7). Commit, ignore or delete it, and rewrite local history to drop it before any push? | blocked: owner | owner answers |  |
 | Z0 | Unassigned-usage nudge (U5) | done 2026-12-02 |  | `kit/tools/task.py` |
