@@ -49,3 +49,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `kit` | secrets_scan: used by backfill and context candidates, opt-in pre-commit warning | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | Q12: list and import outside sessions as flagged counts in a separate file | task:2026-12-02-build-backlog |
 | 2026-12-02 | `docs` | RESUME note rewritten to the current state; working-style lessons recorded | task:2026-12-02-build-backlog |
+| 2026-12-02 | `meta` | Export swept into commits by a directory git add; untracked again, purge awaits owner | task:2026-12-02-build-backlog |

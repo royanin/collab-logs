@@ -8,8 +8,10 @@ test data and approval lists** (the owner said so on 2026-12-02; an earlier sess
 
 ## Where everything is
 - This repo: `/Users/royanin/Sites/fun/collab-kit`, branch `main`, 32 local commits, **nothing pushed** (never push or merge without the owner's go-ahead).
-  Commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. **Stage by explicit path, never `git add -A docs`**: an untracked conversation export
-  (`docs/notes/2026-12-02-150314-...txt`) sits in `docs/notes/` on purpose and must not be committed or deleted without the owner's say.
+  Commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. **Stage individual files, never a directory or `-A`**: an untracked conversation export
+  (`docs/notes/2026-12-02-150314-...txt`) sits in `docs/notes/` on purpose and must not be committed or deleted without the owner's say. **Known problem:** a `git add docs kit plan` swept it into commit
+  `36f87d7`, unnoticed for 11 commits; it was untracked again in `593d9c8` (file kept), but **local history still contains it**. There is no remote, so nothing was pushed. Before any push the history should be rewritten to
+  drop it (owner's call; commit hashes after `36f87d7` would change). After every commit check `git show --stat HEAD` and that the file still shows as `??` in `git status`.
 - `docs/DESIGN.md`: the plan. **Section 15 is the decision log**; sections 6.9, 7.3a, 10, 11 and 4.1a carry "Built 2026-12-02" notes saying what exists.
 - `kit/`: the installable material (`tools/`, `hooks/`, `githooks/`, `claude/`, `templates/*.tmpl`, `tests/`). `demos/`: `make_demo.py`, recipes A (`bike_share`) and B (`csvpeek`), `tests/`, `z6_extractability.py`.
 - This repo now keeps its own records: `plan/LOG.md`, `plan/open_work_next.md` (the queue: groups A to F), `plan/review/2026-12-02-build-backlog.md` (the running journal of the build). It has **not
