@@ -51,3 +51,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `docs` | RESUME note rewritten to the current state; working-style lessons recorded | task:2026-12-02-build-backlog |
 | 2026-12-02 | `meta` | Export swept into commits by a directory git add; untracked again, purge awaits owner | task:2026-12-02-build-backlog |
 | 2026-12-03 | `meta` | Owner stated GitHub, MIT, download-and-run; demos leaning separate repo; recorded in DESIGN 15, queue, RESUME | task:2026-12-02-build-backlog |
+| 2026-12-03 | `meta` | Export purged from local history at owner's go-ahead; demos separate, publish by subtree split, dogfood later | task:2026-12-02-build-backlog |
