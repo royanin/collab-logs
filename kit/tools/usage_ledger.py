@@ -68,9 +68,17 @@ class Transcript:
 
 
 # ---------------------------------------------------------------- adapters
+class FormatError(ValueError):
+    """A transcript no longer looks the way the adapter expects. Loud on purpose: a changed format must never turn into silent zeros (DESIGN 14)."""
+
+
+CLAUDE_USAGE_KEYS = {"input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"}
+
+
 def read_claude(path: Path) -> Transcript:
     by: dict[str, dict] = {}
     sid, branch, version = path.stem, "", ""
+    unrecognized = 0
     with path.open() as f:
         for line in f:
             try:
@@ -81,7 +89,10 @@ def read_claude(path: Path) -> Transcript:
                 continue
             m = d.get("message") or {}
             u = m.get("usage")
-            if not u or m.get("model") in (None, "<synthetic>"):
+            if m.get("model") in (None, "<synthetic>"):
+                continue
+            if not isinstance(u, dict) or not (CLAUDE_USAGE_KEYS & set(u)):
+                unrecognized += 1                       # an assistant record with no usage fields we know: counted, and reported below if nothing else parses
                 continue
             sid = d.get("sessionId") or sid
             branch, version = d.get("gitBranch") or branch, d.get("version") or version
@@ -95,6 +106,9 @@ def read_claude(path: Path) -> Transcript:
         if c.input_uncached or c.cache_read or c.cache_write or c.output:
             calls.append(c)
     calls.sort(key=lambda c: c.ts)
+    if unrecognized and not by:
+        raise FormatError(f"{path.name}: {unrecognized} assistant record(s) but none has a usage block with any of {sorted(CLAUDE_USAGE_KEYS)}; "
+                          "the Claude Code transcript format may have changed")
     return Transcript("claude", sid, branch, version, calls)
 
 
@@ -127,10 +141,13 @@ def read_codex(path: Path) -> Transcript:
             elif d.get("type") == "event_msg" and p.get("type") == "token_count" and p.get("info"):
                 i = p["info"]
                 total = (i.get("total_token_usage") or {}).get("total_tokens")
+                u = i.get("last_token_usage")
+                if not isinstance(total, int) or not isinstance(u, dict):
+                    raise FormatError(f"{path.name}: a token_count event has no total_token_usage.total_tokens or no last_token_usage; "
+                                      "the Codex transcript format may have changed")
                 if total == prev_total:        # the same call reported twice
                     continue
                 prev_total = total
-                u = i["last_token_usage"]
                 cached = u.get("cached_input_tokens", 0)
                 calls.append(Call(C.parse_ts(d["timestamp"]), model, effort, u.get("input_tokens", 0) - cached, cached,
                                   u.get("cache_write_input_tokens", 0), u.get("output_tokens", 0), u.get("reasoning_output_tokens", 0)))
@@ -286,9 +303,15 @@ def record(a) -> int:
         targets = [("claude", Path(tp))]
     else:
         targets = sweep_paths(wm)
-    total = 0
+    total, failed = 0, 0
     for agent, p in targets:
-        t = read_claude(p) if agent == "claude" else read_codex(p)
+        try:
+            t = read_claude(p) if agent == "claude" else read_codex(p)
+        except FormatError as e:
+            failed += 1
+            C.log_error(f"usage_ledger {agent} format", e)
+            print(f"usage_ledger: {e}", file=sys.stderr)
+            continue
         sl = slice_transcript(t, wm.get((agent, t.session_id), ""), events, me, osu, private)
         if a.dry_run:
             for k, r in sorted(sl.items()):
@@ -296,8 +319,8 @@ def record(a) -> int:
                       f"cache_r {r['cache_read']:,} out {r['output']:,}")
         total += upsert(sl, me, a.dry_run)
     if not a.quiet:
-        print(f"{'would record' if a.dry_run else 'recorded'} {total} API call(s) from {len(targets)} transcript(s) for {me}")
-    return 0
+        print(f"{'would record' if a.dry_run else 'recorded'} {total} API call(s) from {len(targets) - failed} transcript(s) for {me}")
+    return 1 if failed else 0
 
 
 # ---------------------------------------------------------------- forget (DESIGN 7.1 item 2)

@@ -922,7 +922,7 @@ source text is data, never instructions; a secrets scan runs before anything is 
 
 ## 14. Risks and open decisions
 
-- **Undocumented transcript formats** can change without notice. Mitigation: contract tests, version pinning, loud failure over silent zeros.
+- **Undocumented transcript formats** can change without notice. Mitigation: contract tests, version pinning, loud failure over silent zeros. *Built 2026-12-02 (`kit/tests/test_contract.py`, 8 tests): golden samples of both formats; a renamed or removed usage block, or a Codex event without totals, raises `FormatError`; `record` reports the bad transcript, logs it, still records the others and exits 1. Before this, a renamed Claude usage field produced silent zeros and a Codex event without a total made every call look like a repeat.*
 - **Codex has no hook**, so its usage is recorded at commit time, not session end. Sessions never followed by a commit are missed until the next one.
 - **Transcript retention** (Claude's default is 30 days) means a late sweep loses data. The Stop hook plus pre-commit make this unlikely, but `doctor` should warn if the oldest unrecorded transcript is near expiry.
 - **Windows** support is untested (paths, hooks, shell scripts). Decide whether v0.1 is macOS and Linux only.
