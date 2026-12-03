@@ -119,6 +119,12 @@ class Checks(Generated):
         self.assertEqual(M.check(self.demo("a")), [])
         self.assertEqual(M.check(self.demo("b")), [])
 
+    def test_checking_a_demo_leaves_no_files_behind(self):
+        out = M.make("a", TMP / "clean-check")
+        M.check(out)
+        self.assertEqual(list(out.rglob("*.pyc")), [])
+        self.assertEqual(subprocess.run(["git", "-C", str(out), "status", "--porcelain"], capture_output=True, text=True).stdout, "")
+
     def test_the_story_is_what_the_design_says(self):
         a = self.demo("a")
         docs = sorted(p.name for p in (a / "plan/review").glob("*.md") if p.name != ".gitkeep")

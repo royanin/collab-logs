@@ -44,3 +44,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `kit` | adopt.py init, upgrade, remove, join, prove; status.py drift report; optional CI workflow | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | Guardrails Z2, Z4, Z5 as tests; adopt.py drift; COLLAB_NOW for reproducible histories | task:2026-12-02-build-backlog |
 | 2026-12-02 | `demo-a` | make_demo with demos A and B (scripted), check_demo, guardrails Z1 and Z7, Z6 script | task:2026-12-02-build-backlog |
+| 2026-12-02 | `meta` | Z6 extractability passes: kit splits out with history, tests pass, both demos build from it | task:2026-12-02-build-backlog |

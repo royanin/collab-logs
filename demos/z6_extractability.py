@@ -44,7 +44,10 @@ def main() -> int:
         tar = work / "kit.tar"
         sh(clone, "git", "archive", "--format=tar", "-o", str(tar), "kit-only")
         with tarfile.open(tar) as t:
-            t.extractall(kit)
+            try:
+                t.extractall(kit, filter="data")
+            except TypeError:                                    # Python before 3.12 has no extraction filters
+                t.extractall(kit)
         if (kit / "demos").exists() or (kit / "plan").exists() or (kit / "docs").exists():
             raise SystemExit("FAIL: the extracted kit contains demos/, plan/ or docs/")
         print("3. the extracted kit has no demos/, plan/ or docs/")
@@ -59,8 +62,10 @@ def main() -> int:
             if bad:
                 raise SystemExit(f"FAIL: demo {demo} from the extracted kit fails check_demo: {bad}")
             own = M.make(demo, work / f"{demo}-own")
-            a = {p.relative_to(ext).as_posix(): p.read_bytes() for p in sorted(ext.rglob("*")) if p.is_file() and ".git/" not in p.as_posix() and p.name != M.MANIFEST}
-            b = {p.relative_to(own).as_posix(): p.read_bytes() for p in sorted(own.rglob("*")) if p.is_file() and ".git/" not in p.as_posix() and p.name != M.MANIFEST}
+            def files(d):
+                names = sh(d, "git", "ls-files").stdout.splitlines()
+                return {n: (d / n).read_bytes() for n in names if n != M.MANIFEST}            # tracked files only: what the demo repo actually contains
+            a, b = files(ext), files(own)
             if a != b:
                 diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))[:5]
                 raise SystemExit(f"FAIL: demo {demo} differs between the extracted kit and this repo's kit: {diff}")

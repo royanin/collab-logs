@@ -259,15 +259,15 @@ def check(out: Path, manifest: dict) -> list:
     bad = []
     n = manifest["episodes_replayed"]
     if n >= 1:
-        r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=out, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=out, capture_output=True, text=True, env=dict(__import__("os").environ, PYTHONDONTWRITEBYTECODE="1"))
         if r.returncode != 0:
             bad.append("the project's own tests fail: " + (r.stderr.strip().splitlines() or ["?"])[-1])
     if n == 4:
         want = json.loads((Path(__file__).parent / "expected" / "answers.json").read_text())
         for fixture, exp in want.items():
-            r = subprocess.run([sys.executable, "csvpeek.py", "--format", "json", f"tests/fixtures/{fixture}.csv"], cwd=out, capture_output=True, text=True)
+            r = subprocess.run([sys.executable, "csvpeek.py", "--format", "json", f"tests/fixtures/{fixture}.csv"], cwd=out, capture_output=True, text=True, env=dict(__import__("os").environ, PYTHONDONTWRITEBYTECODE="1"))
             if fixture == "empty":
-                if "empty file" not in subprocess.run([sys.executable, "csvpeek.py", f"tests/fixtures/{fixture}.csv"], cwd=out, capture_output=True, text=True).stdout:
+                if "empty file" not in subprocess.run([sys.executable, "csvpeek.py", f"tests/fixtures/{fixture}.csv"], cwd=out, capture_output=True, text=True, env=dict(__import__("os").environ, PYTHONDONTWRITEBYTECODE="1")).stdout:
                     bad.append("empty.csv is not reported as empty")
                 continue
             got = json.loads(r.stdout)

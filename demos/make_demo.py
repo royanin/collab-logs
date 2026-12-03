@@ -232,7 +232,8 @@ def check(out: Path) -> list:
         slug = d.stem
         if f"task:{slug}" not in log:
             bad.append(f"no LOG row for task {slug}")
-    lint = subprocess.run([sys.executable, str(out / "collab" / "lint_log.py")], cwd=out, env=dict(os.environ, COLLAB_ROOT=str(out)), capture_output=True, text=True)
+    env = dict(os.environ, COLLAB_ROOT=str(out), PYTHONDONTWRITEBYTECODE="1")          # checking must not leave files behind
+    lint = subprocess.run([sys.executable, str(out / "collab" / "lint_log.py")], cwd=out, env=env, capture_output=True, text=True)
     if lint.returncode != 0:
         bad.append("LOG lint: " + lint.stdout.strip().splitlines()[0] if lint.stdout.strip() else "LOG lint failed")
     rows = []
@@ -244,7 +245,7 @@ def check(out: Path) -> list:
     complete = m["episodes_replayed"] == m["episodes_total"]
     if m["episodes_replayed"] and (len(tasks) < m["episodes_replayed"] or (complete and len(agents) < mod.EXPECT["agents"])):
         bad.append(f"ledger has {len(agents)} agent(s) and {len(tasks)} task(s); expected at least {mod.EXPECT['agents'] if complete else 1} and {m['episodes_replayed']}")
-    doc = subprocess.run([sys.executable, str(out / "collab" / "doctor.py")], cwd=out, env=dict(os.environ, COLLAB_ROOT=str(out)), capture_output=True, text=True)
+    doc = subprocess.run([sys.executable, str(out / "collab" / "doctor.py")], cwd=out, env=env, capture_output=True, text=True)
     fails = [l for l in doc.stdout.splitlines() if l.startswith("FAIL")]
     if fails:
         bad.append("doctor: " + fails[0])
