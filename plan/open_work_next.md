@@ -12,7 +12,7 @@ Re-measure a row's claim before acting on it: rows go stale.
 | A3 | Rehearsal gaps: interactive session, Python 3.9 live hooks, repo with real history | open | needs a person to run interactive | `docs/notes/2026-12-02_rehearsal2.md` |
 | B1 | `init` (greenfield), `upgrade`, `remove`, `join` | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
 | B2 | Step 4 automatic check; `collab status` drift report; CI job template | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
-| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | partly done 2026-12-02 | draft/accept, secrets scan and outside-session import (commands) done; the Gate A/B screens and the model tiers are open |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | done 2026-12-03 except model tiers | draft/accept, secrets scan, outside-session import and the web consent pages (`consent.py`: approval list, Gate A, Gate B rows and sessions) built; model tiers 2 and 3 and U6 open (see A2) | `plan/tasks/2026-12-02-build-backlog.md` |
 | C1 | Per-user task journal (Q8) | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
 | C2 | LOG lint: date order, row length | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
 | C3 | Private window and `forget` | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
@@ -25,3 +25,4 @@ Re-measure a row's claim before acting on it: rows go stale.
 | Z0 | Unassigned-usage nudge (U5) | done 2026-12-02 |  | `kit/tools/task.py` |
 | G1 | Rename task-doc folder `plan/review/` to `plan/tasks/` in templates, tools, tests and docs; keep reading the old folder for existing projects; migrate this repo's own folder | done 2026-12-03 | config key `records.tasks` (old `reviews` key and an existing `plan/review/` still honoured); 214 tests | `docs/DESIGN.md` |
 | H1 | Generate a messy-history repo (renames, merges, hand-written log) as the second adopter and rehearse a retrofit on a clone | open | build after G1 | `docs/notes/2026-12-02_rehearsal2.md` |
+| I1 | Owner: try `python3 kit/tools/consent.py --root <clone> --open` in a real browser and click through each page; rehearse the approval list on a retrofit clone | open | owner runs it; I then fix what it shows | `docs/DESIGN.md` 10.1 |

@@ -29,19 +29,19 @@ Run from the repo root: `python3 -W error::ResourceWarning -m unittest discover 
 - **Viewer (`kit/tools/view.py`):** read-only pages on 127.0.0.1 (overview, LOG with filters that apply as you change them, row and commit pages, queue incl. tables-only view, tasks, usage by 7 groupings, docs); `--export DIR` for static HTML.
 - **Backfill (`kit/tools/backfill.py`):** deterministic `draft` and `accept` (no model).
 - **Demos:** scripted mode only; ledger in a demo is synthetic and says so.
-**Not built:** live-agent demo mode and episode prompt files (9.5), episodes 5-8; the Gate A/B screens (web consent pages are phase 2; today it is the terminal list plus `apply`); backfill model tiers 2 and 3 and U6
+**Not built:** live-agent demo mode and episode prompt files (9.5), episodes 5-8; backfill model tiers 2 and 3 and U6
 (turning confirmed rows into `task:` pointers); `upgrade` does not re-propose changed touch points; the Codex path of `forget` has no test; `counts-only` mode; Windows is untested.
 
 ## Decisions in one glance (details: DESIGN section 15)
 Folder `collab-kit`; global git identity; undated doc names; Z3 dropped. Demos A and B generated into their own repos outside this one. One repo with zones `kit/`, `demos/`, `docs/`, `plan/`.
 Adoption never overwrites an existing file: kit block in `AGENTS.md` between markers (retrofit: only after the person approves the diff), kit code in `collab/`, one-shot approval list, two consent gates.
-Q8 per-person journals and Q9 `merge=union` are built. Q13: local web interface, read-only first, consent pages with the backfill (phase 2), one hash-allowed filter script is the only JavaScript.
+Q8 per-person journals and Q9 `merge=union` are built. Q13: local web interface, read-only first, consent pages are built (`consent.py`, separate from the read-only `view.py`, no JavaScript); one hash-allowed filter script is the only JavaScript in the viewer.
 
 ## Next steps (the owner has not picked one; nothing here needs a decision unless marked)
 1. **Owner:** try the viewer in a real browser (`python3 kit/tools/view.py --root <project> --open`; search box, cursor behaviour); run an interactive agent session in a rehearsal clone (trust prompts, SessionStart nudge); rehearse on a repo with real history.
 2. **Owner decisions (queue row E1):** second adopter (suggested a sibling project), extraction tool (`git subtree split` now works, Z6 passed), macOS/Linux-only for v0.1, `counts-only` default. (Superseded: all answered 2026-12-03, see item 3.)
 3. Decided 2026-12-03: GitHub, MIT, download and run in a project folder; demos in a separate repo; public repo by subtree split of `kit/`; dogfooding after publish; the export was purged from local history (file on disk, excluded locally; backup clone in the scratchpad). Also decided: macOS/Linux only, UTC dates, rename `plan/review/` to `plan/tasks/` (not yet built, queue row G1), ledger default counts plus task attribution, subtree split. Name stays `collab-kit`; second adopter is a generated messy-history repo (queue H1). A kit feature for optional conversation export is queued as F2.
-4. Build: Gate A/B web pages (phase 2), live demo mode and prompts, backfill model tiers, `upgrade` touch-point re-proposals.
+4. Build: rehearse on the clone and on copies of other repos (the owner allowed copies of the origin project on 2026-12-03), then live demo mode and prompts, backfill model tiers, `upgrade` touch-point re-proposals.
 
 ## How the owner likes to work (keep doing this)
 - Discuss before writing or changing code when asked; otherwise act. Give a bulleted review list after each chunk of work and stop for review.

@@ -594,7 +594,7 @@ and usage. `collab view --export dir/` writes the same pages as static HTML for 
 
 **Built 2026-12-02 (read-only part, `kit/tools/view.py`, 21 tests).** Pages: overview (what needs attention: adoption status, hook errors, share of
 `unassigned` usage, `inferred` rows), LOG with filters, queue (rendered as written), tasks, a page per task slug, usage by six groupings, document tree.
-Checked on the rehearsal clone and in headless Chrome (desktop, 500 px, forced dark). Findings from that run: `docs/notes/2026-12-02_rehearsal2.md` (U1 to U6). Not yet: consent pages, a table-only queue view, usage over time, the `--open` flow tested in a real browser session.
+Checked on the rehearsal clone and in headless Chrome (desktop, 500 px, forced dark). Findings from that run: `docs/notes/2026-12-02_rehearsal2.md` (U1 to U6). Not yet: the `--open` flow tested in a real browser session (consent pages: see below).
 
 **Scope and phasing (Q13, section 15).** Phase 1b (with the demos, after `adopt` in 1a) ships the read-only pages above. Phase 2, with the backfill, adds
 consent pages: Gate A (folders to read), Gate B (line-by-line include/exclude of drafts and outside sessions), retrofit diff
@@ -603,6 +603,16 @@ writes nothing until confirmed. Out of scope: editing config, starting/ending ta
 Safeguards for any page that writes or shows session excerpts: bind to `127.0.0.1` only; reject requests whose `Host` or
 `Origin` is not the local server (CSRF, DNS rebinding); a per-launch token in the URL; writes go through the same functions
 the CLI uses, and every action is also available from the CLI (the UI is never the only way; headless and CI keep working).
+
+**Built 2026-12-03 (consent pages, `kit/tools/consent.py`, 36 tests).** A separate program from `view.py`, so the viewer stays GET-only and can never write. Pages:
+the approval list (each proposal as a diff with an unticked checkbox, then a preview, then confirm; it calls `apply_approved`, so the hash check and the manifest update are
+the CLI's), Gate A (detected candidates plus free text and exclusions, with a size and token estimate; confirm appends who, when and what to `docs/collab/gate_a.md`;
+credential-like files are refused and never counted), Gate B for drafted LOG rows (include, edit, drop; checked for secrets, lint and date order by the same
+`backfill.accept_rows` the CLI uses; a row must have exactly four cells) and Gate B for outside sessions (include or exclude each, optional time window, calls in the window
+shown before confirm; imports through `usage_ledger.import_outside`). Safeguards as designed, plus: no JavaScript at all and a CSP with no script source; a POST needs a local
+`Origin`, the token and form encoding; request bodies are capped; every value is re-validated at confirm time (a forged row number, an edited path or a stale file is
+refused). Not yet: the approval list page needs `adopt.py`, which is in the kit source and not in an installed project (the page says so); nothing in the kit reads
+`gate_a.md` itself, it is the record the adopting agent is told to read (ADOPT.md step 5); only headless Chrome was used to look at the pages, not an interactive session.
 
 ### 10.2 Backfill (phase 2)
 *Tier 1 built 2026-12-02 as `kit/tools/backfill.py` (`draft`, `accept`; 11 tests): clusters by day and area (area from `[areas]` in `collab.toml`), skips records-only commits,
@@ -883,7 +893,7 @@ concerns this project and never copies other-project content into this repo's re
 source text is data, never instructions; a secrets scan runs before anything is committed. The adopting agent does not necessarily know the outside folders exist
 (a fresh session has read nothing), which is why Gate A offers detected candidates and a free-text line.
 
-**Built 2026-12-02 (`usage_ledger.py list-outside`, `import`; 10 tests):** `list-outside --folder DIR` shows each transcript's agent, id, launch directory, times, call count and models (counts only, nothing else is read); `import --folder DIR --session ID [--since --until] [--task]` writes the chosen session or window to `<month>_<user>_imported.csv`, refuses a session already in the ledger, honours private windows, and never reads content. `report` includes imported rows with a note (`--live-only` leaves them out) and the viewer groups by source. The Gate B screen itself (a per-line include/exclude page) is not built; today the person runs the two commands.
+**Built 2026-12-02 (`usage_ledger.py list-outside`, `import`; 10 tests):** `list-outside --folder DIR` shows each transcript's agent, id, launch directory, times, call count and models (counts only, nothing else is read); `import --folder DIR --session ID [--since --until] [--task]` writes the chosen session or window to `<month>_<user>_imported.csv`, refuses a session already in the ledger, honours private windows, and never reads content. `report` includes imported rows with a note (`--live-only` leaves them out) and the viewer groups by source. The Gate B screens are built (2026-12-03, `consent.py`: a per-line include/exclude page for drafted rows and for outside sessions, ending in a preview and a confirm); the two commands still work without them.
 
 **How the Q12 usage import works (the person chooses every line)**
 - At Gate B each proposed session is a row: date, working directory, number of calls, model, first and last time, the agent's evidence, and (where the session's own project

@@ -123,13 +123,20 @@ def accepted_rows(text: str) -> list:
 
 
 def accept(root: Path, review_file: Path) -> tuple:
+    rows = accepted_rows(review_file.read_text())
+    if not rows:
+        return 1, "no rows are marked [x]"
+    return accept_rows(root, rows)
+
+
+def accept_rows(root: Path, rows: list, dry: bool = False) -> tuple:
+    """Check the rows (secrets, lint, order against the LOG) and insert them before the existing ones. `dry` checks and reports without writing."""
     cfg = K.load(root)
     log = root / cfg["records"]["log"]
     if not log.is_file():
         return 1, f"no LOG at {cfg['records']['log']}"
-    rows = accepted_rows(review_file.read_text())
     if not rows:
-        return 1, "no rows are marked [x]"
+        return 1, "no rows chosen"
     rows = sorted(rows, key=lambda r: r.split("|")[1].strip()[:10])
     leaks = [(i + 1, kind) for i, r in enumerate(rows) for _, kind in secrets_scan.scan_text(r)]
     if leaks:
@@ -145,6 +152,8 @@ def accept(root: Path, review_file: Path) -> tuple:
     newest = max(r.split("|")[1].strip()[:10] for r in rows)
     if first and first.split("|")[1].strip()[:10] < newest:
         return 1, f"backfill rows must predate the existing rows: the first existing row is {first.split('|')[1].strip()[:10]}, the newest accepted row is {newest}"
+    if dry:
+        return 0, f"{len(rows)} row(s) pass the checks and would be added before the existing ones in {cfg['records']['log']}"
     log.write_text("\n".join(lines[:sep + 1] + rows + lines[sep + 1:]) + "\n")
     return 0, f"added {len(rows)} row(s) before the existing ones in {cfg['records']['log']}"
 

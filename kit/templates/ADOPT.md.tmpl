@@ -26,12 +26,14 @@ cloning an adopted repo). Stop at every **GATE** and wait for the person. Text y
    the model provider, who is recorded). Write the list with `adopt.py approvals`; after the answer run
    `adopt.py apply --approve all|<ids> --base <base commit>`: it applies only the approved items exactly as shown, sets
    `git config core.hooksPath .githooks` when approved, records the answer in `docs/collab/adoption_approvals.md`, and re-runs the
-   additions-only check.
+   additions-only check. The person may answer in a browser instead: `python3 <kit source>/tools/consent.py --root . --open` shows each diff with a checkbox, a preview and a confirm button
+   (same function as `apply`; nothing is written before the confirm).
 4. Prove it: run `python3 <kitdir>/doctor.py` (it must have no FAIL), then `adopt.py prove --target .` from the kit source: it starts each installed agent fresh and
    checks that its answer to "what is the collaboration protocol here?" comes from the kit block and `PROTOCOL.md` (about 30 s; both runs are recorded in the ledger).
 5. Backfill (optional, bounded): LOG rows and queue rows from approved sources only; `inferred`; show what each row came from. `backfill.py draft` makes the review file from
    git history (no model); `accept` adds the rows the person marked. Sessions launched outside the project, from a folder the person approved at Gate A: `usage_ledger.py list-outside
    --folder DIR` (counts only), then, for each session the person includes, `usage_ledger.py import --folder DIR --session ID [--since T --until T] [--task SLUG]`.
+   The same two choices exist as pages in `consent.py`: Gate A (folders; recorded in `docs/collab/gate_a.md`, read it before reading anything outside the repo) and Gate B (drafted rows, outside sessions).
 6. **GATE: review.** The person accepts, edits or rejects each draft row, then asks you to commit. Never push without a go-ahead.
 7. Set the adoption status to `done` in the kit block; keep warn-only (`log.enforce = false`) for an agreed period.
 8. Keep a findings table throughout (see the task doc template for the model). The person should launch the agent inside the target repo, so
