@@ -22,16 +22,18 @@ UNASSIGNED = "unassigned"
 SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
-ERROR_LOG = ROOT / ".collab" / "hook_errors.log"
+def error_log_path() -> Path:
+    return ROOT / ".collab" / "hook_errors.log"       # computed per call, so a changed ROOT (tests, COLLAB_ROOT) is honored
 
 
 def log_error(where: str, err) -> None:
     """Append one line to .collab/hook_errors.log (local, gitignored). A failing hook must leave a trace that `doctor.py` and the
     next session report. Never raises."""
     try:
-        ERROR_LOG.parent.mkdir(parents=True, exist_ok=True)
+        log = error_log_path()
+        log.parent.mkdir(parents=True, exist_ok=True)
         msg = " ".join(str(err).split())[:300]
-        with open(ERROR_LOG, "a") as f:
+        with open(log, "a") as f:
             f.write(f"{iso(datetime.now(timezone.utc))}\t{where}\t{msg}\n")
     except Exception:
         pass
@@ -58,6 +60,74 @@ def parse_ts(s: str) -> datetime:
 
 def iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+# ---------------------------------------------------------------- private windows (DESIGN 7)
+class PrivateError(Exception):
+    """The private-marker file exists but cannot be read: the ledger fails toward not recording (7.3)."""
+
+
+def private_path() -> Path:
+    return ROOT / ".collab" / "private.jsonl"                 # local and gitignored: a committed marker would reveal when someone was private
+
+
+def add_private_event(row: dict) -> None:
+    p = private_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "a") as f:
+        f.write(json.dumps(row) + "\n")
+
+
+class Private:
+    """Windows in which usage is dropped entirely (not even `unassigned`): `private` ... `resume` events, closed `window` ranges
+    (from `forget --since/--last`) and whole `session` exclusions (from `forget --session`)."""
+    def __init__(self, events: list):
+        self.windows = [e for e in events if e["event"] == "window"]
+        self.sessions = [e for e in events if e["event"] == "session"]
+        self.toggles = sorted((e for e in events if e["event"] in ("private", "resume")), key=lambda e: e["ts"])
+        self.count = len(events)
+
+    def dropped(self, agent: str, session_id: str, ts: datetime) -> bool:
+        t = iso(ts)
+        if any(e["session_id"] == session_id and e.get("agent", "any") in ("any", agent) for e in self.sessions):
+            return True
+        if any(e["from"] <= t <= e["to"] and e.get("agent", "any") in ("any", agent) for e in self.windows):
+            return True
+        state = False
+        for e in self.toggles:
+            if e["ts"] > t:
+                break
+            if e.get("agent", "any") in ("any", agent):
+                state = e["event"] == "private"
+        return state
+
+    def in_window(self, agent: str) -> bool:
+        """Is a private window open right now for `agent`?"""
+        return self.dropped(agent, "", datetime.now(timezone.utc))
+
+
+def load_private() -> Private:
+    p = private_path()
+    if not p.exists():
+        return Private([])
+    ev = []
+    try:
+        for n, line in enumerate(p.read_text().splitlines(), 1):
+            if not line.strip():
+                continue
+            e = json.loads(line)
+            if e["event"] not in ("private", "resume", "window", "session"):
+                raise ValueError(f"unknown event {e['event']!r}")
+            if e["event"] in ("private", "resume"):
+                e["ts"]
+            elif e["event"] == "window":
+                e["from"], e["to"]
+            else:
+                e["session_id"]
+            ev.append(e)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise PrivateError(f"{p}: cannot read the private markers ({type(e).__name__}: {e}); recording is skipped until this is fixed") from e
+    return Private(ev)
 
 
 def user_slug(user: str) -> str:

@@ -5,6 +5,8 @@
     python3 tools/task.py end   [--agent ...]                                  # back to 'unassigned'
     python3 tools/task.py status
     python3 tools/task.py split-journal                # one-time: move the old shared tasks.jsonl into per-person tasks_<user>.jsonl
+    python3 tools/task.py private [--agent ...]       # private window: from now on usage is not recorded at all (DESIGN 7)
+    python3 tools/task.py resume  [--agent ...]       # end the private window
     python3 tools/task.py hint [--agent claude]     # one line if the current user has no active task (used by the SessionStart hook)
 
 The slug is the join key: put `task:<slug>` in the pointer cell of the LOG row for that work. A task may span many
@@ -90,13 +92,27 @@ def main(argv=None) -> int:
     e = sub.add_parser("end"); e.add_argument("--agent", default="any")
     sub.add_parser("status")
     sub.add_parser("split-journal")
+    pv = sub.add_parser("private"); pv.add_argument("--agent", default="any")
+    rs = sub.add_parser("resume"); rs.add_argument("--agent", default="any")
     h = sub.add_parser("hint"); h.add_argument("--agent", default="claude")
     a = ap.parse_args(argv)
     me = C.git_user()
     if a.cmd == "status":
         ev = C.load_events(me)
         now = datetime.now(timezone.utc)
-        print(f"{me}: " + ", ".join(f"{g} -> {C.task_at(ev, now, g)}" for g in agents[1:]))
+        try:
+            pv = C.load_private()
+            note = "".join(f"; {g}: PRIVATE window open" for g in agents[1:] if pv.in_window(g))
+        except C.PrivateError as e:
+            note = f"; WARNING {e}"
+        print(f"{me}: " + ", ".join(f"{g} -> {C.task_at(ev, now, g)}" for g in agents[1:]) + note)
+        return 0
+    if a.cmd in ("private", "resume"):
+        if a.agent not in agents:
+            ap.error("--agent must be one of: " + ", ".join(agents))
+        C.add_private_event({"ts": C.iso(datetime.now(timezone.utc)), "event": a.cmd, "agent": a.agent, "git_user": me})
+        print(("private window open: usage is NOT recorded until `task.py resume`. A production write still needs a LOG row."
+               if a.cmd == "private" else "private window closed: usage is recorded again.") + f" (agent={a.agent}; local marker, not committed)")
         return 0
     if a.cmd == "split-journal":
         return split_journal()

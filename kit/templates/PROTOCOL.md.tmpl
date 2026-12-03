@@ -25,13 +25,17 @@ Update the row the work changes in the same commit. Re-measure a row's claim bef
 `tools/usage_ledger.py` reads the agents' own transcripts (recorded automatically; `/export` is unrelated) and writes
 counts only (API calls, tokens, model, effort, user, active time) to `<usage dir>/<yyyy-mm>_<git user>.csv`.
 - Runs from the Claude Stop and SessionEnd hooks, and from `.githooks/pre-commit` (so Codex sessions are picked up at commit time).
-- Per call attribution by timestamp from the task journal; calls outside a task are `unassigned`.
+- Per call attribution by timestamp from the task journals (one file per person); calls outside a task are `unassigned`. A Claude session that starts with no active task is reminded to start one (`[tasks] nudge`).
 - Scope: a session counts only if it was launched inside this project. Sessions launched in a parent folder spanning several projects are not counted.
 - `python3 tools/usage_ledger.py report --by task|agent|user|model|effort|session|date [--task X] [--since YYYY-MM-DD]`.
 
-## 6. Privacy (planned, not yet built)
-A person may exclude stretches of their own work from the shared records (private window, forget). It covers only this
-framework's records, never the agents' own transcripts. A production write still needs its LOG row.
+## 6. Privacy
+A person may exclude stretches of their own work from the shared records. It covers only this framework's records, never the agents' own transcripts.
+- `python3 tools/task.py private` opens a private window: from then on usage is not recorded at all (not even as `unassigned`); `task.py resume` closes it.
+- `python3 tools/usage_ledger.py forget --last 90m | --since 14:30 | --session <id>` removes a stretch that is already recorded: it rebuilds the affected sessions
+  from their transcripts without those calls. If the earlier rows were already committed, git history still holds them and `forget` says so.
+- The markers live in `.collab/private.jsonl`, local and gitignored (a committed marker would reveal when someone was private). If that file cannot be read, nothing is recorded.
+- Privacy is not audit: a production write inside a private window still needs its LOG row. Reports say how many markers exist, never which.
 
 ## 7. Sample material and troubleshooting
 - Paths in `collab.toml` `[inventory] ignore` (templates, examples, demo recipes) are samples. Never read them to classify documents or

@@ -28,10 +28,11 @@ import csv
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -160,12 +161,15 @@ def user_file(month: str, user: str) -> Path:
     return C.USAGE_DIR / f"{month}_{C.user_slug(user)}.csv"
 
 
-def slice_transcript(t: Transcript, wm: str, events: list[dict], me: str, osu: str) -> dict[tuple, dict]:
-    """New calls (after the watermark) aggregated per (date, task, model, effort)."""
+def slice_transcript(t: Transcript, wm: str, events: list[dict], me: str, osu: str, private=None) -> dict[tuple, dict]:
+    """New calls (after the watermark) aggregated per (date, task, model, effort). Calls inside a private window are dropped entirely."""
     out: dict[tuple, dict] = {}
     prev = C.parse_ts(wm) if wm else None
     for c in t.calls:
         if wm and C.iso(c.ts) <= wm:
+            prev = c.ts
+            continue
+        if private is not None and private.dropped(t.agent, t.session_id, c.ts):
             prev = c.ts
             continue
         gap = 0 if prev is None else min(int((c.ts - prev).total_seconds()), IDLE_CAP_S)
@@ -265,6 +269,12 @@ def sweep_paths(wm: dict) -> list[tuple[str, Path]]:
 def record(a) -> int:
     me, osu = C.git_user(), C.os_user()
     events = C.load_events(me)
+    try:
+        private = C.load_private()
+    except C.PrivateError as e:               # fail toward not recording (7.3), and leave a trace
+        C.log_error("usage_ledger private markers", e)
+        print(f"usage_ledger: {e}", file=sys.stderr)
+        return 1
     wm = watermarks()
     if a.from_hook:
         try:
@@ -279,7 +289,7 @@ def record(a) -> int:
     total = 0
     for agent, p in targets:
         t = read_claude(p) if agent == "claude" else read_codex(p)
-        sl = slice_transcript(t, wm.get((agent, t.session_id), ""), events, me, osu)
+        sl = slice_transcript(t, wm.get((agent, t.session_id), ""), events, me, osu, private)
         if a.dry_run:
             for k, r in sorted(sl.items()):
                 print(f"  {agent} {t.session_id[:8]} {k[0]} task={k[3]} {k[4]}/{k[5]}: {r['api_calls']} calls, in {r['input_uncached']:,} "
@@ -287,6 +297,112 @@ def record(a) -> int:
         total += upsert(sl, me, a.dry_run)
     if not a.quiet:
         print(f"{'would record' if a.dry_run else 'recorded'} {total} API call(s) from {len(targets)} transcript(s) for {me}")
+    return 0
+
+
+# ---------------------------------------------------------------- forget (DESIGN 7.1 item 2)
+def parse_when(s: str) -> datetime:
+    """`2026-12-02T14:30`, `2026-12-02`, `14:30` (today) in local time, or an ISO time with Z/offset."""
+    s = s.strip()
+    if re.fullmatch(r"\d{1,2}:\d{2}", s):
+        h, m = map(int, s.split(":"))
+        return datetime.now().astimezone().replace(hour=h, minute=m, second=0, microsecond=0).astimezone(timezone.utc)
+    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return (dt if dt.tzinfo else dt.astimezone()).astimezone(timezone.utc)
+
+
+def parse_last(s: str):
+    m = re.fullmatch(r"(\d+)([mhd])", s.strip())
+    if not m:
+        raise ValueError(f"--last wants a number and m, h or d (for example 90m), got {s!r}")
+    unit = {"m": "minutes", "h": "hours", "d": "days"}[m.group(2)]
+    return timedelta(**{unit: int(m.group(1))})
+
+
+def remove_session_rows(agent: str, session_id: str, me: str) -> tuple:
+    """Delete this person's ledger rows of one session. Returns (rows removed, was it already committed in git)."""
+    removed, committed = 0, False
+    for path in ledger_files():
+        rows = read_rows(path)
+        keep = [r for r in rows if not (r["agent"] == agent and r["session_id"] == session_id and r["git_user"] == me)]
+        if len(keep) == len(rows):
+            continue
+        removed += len(rows) - len(keep)
+        try:
+            rel = str(path.relative_to(C.ROOT))
+            shown = subprocess.run(["git", "-C", str(C.ROOT), "show", f"HEAD:{rel}"], capture_output=True, text=True)
+            committed = committed or (shown.returncode == 0 and session_id in shown.stdout)
+        except (ValueError, OSError):
+            pass
+        tmp = path.with_suffix(".tmp")
+        with tmp.open("w", newline="") as f:
+            w = csv.DictWriter(f, FIELDS)
+            w.writeheader()
+            for r in keep:
+                w.writerow({k: r.get(k, "") for k in FIELDS})
+        tmp.replace(path)
+    return removed, committed
+
+
+def forget(a) -> int:
+    me, osu = C.git_user(), C.os_user()
+    now = datetime.now(timezone.utc)
+    modes = [bool(a.last), bool(a.since), bool(a.session)]
+    if sum(modes) != 1:
+        print("forget needs exactly one of --last, --since, --session", file=sys.stderr)
+        return 2
+    try:
+        if a.session:
+            marker, lo, hi = {"event": "session", "agent": a.agent, "session_id": a.session, "ts": C.iso(now)}, None, None
+        else:
+            lo = now - parse_last(a.last) if a.last else parse_when(a.since)
+            marker, hi = {"event": "window", "agent": a.agent, "from": C.iso(lo), "to": C.iso(now), "ts": C.iso(now)}, now
+    except ValueError as e:
+        print(f"forget: {e}", file=sys.stderr)
+        return 2
+    try:
+        private = C.load_private()
+    except C.PrivateError as e:
+        print(f"usage_ledger: {e}", file=sys.stderr)
+        return 1
+    # sessions that have calls in the range (or the named session)
+    affected = []
+    for agent, p in sweep_paths({}):
+        t = read_claude(p) if agent == "claude" else read_codex(p)
+        if a.agent not in ("any", agent):
+            continue
+        if a.session:
+            hit = t.session_id.startswith(a.session)
+        else:
+            hit = any(lo <= c.ts <= hi for c in t.calls)
+        if hit:
+            affected.append((agent, p, t))
+    if a.session and len(affected) > 1:
+        print(f"--session {a.session!r} matches {len(affected)} sessions; give more of the id", file=sys.stderr)
+        return 2
+    if a.session and affected:
+        marker["session_id"] = affected[0][2].session_id           # store the full id
+    if not affected:
+        print("nothing to forget: no session of this project has calls in that range" + ("" if not a.session else " (or no such session)"))
+        if not a.dry_run:
+            C.add_private_event(marker)                            # still honor it for calls that arrive later in the range
+        return 0
+    for agent, p, t in affected:
+        print(f"  {agent} {t.session_id[:8]}: {len(t.calls)} call(s) in the transcript")
+    if a.dry_run:
+        print("dry run: nothing changed")
+        return 0
+    C.add_private_event(marker)
+    private = C.load_private()
+    events, warned = C.load_events(me), False
+    for agent, p, t in affected:
+        removed, committed = remove_session_rows(agent, t.session_id, me)
+        sl = slice_transcript(t, "", events, me, osu, private)
+        kept = upsert(sl, me, False)
+        print(f"  {agent} {t.session_id[:8]}: removed {removed} ledger row(s), re-recorded {kept} of {len(t.calls)} call(s)")
+        if committed and not warned:
+            warned = True
+            print("note: the earlier rows were already committed, so git history still holds them; this only fixes the ledger from now on")
     return 0
 
 
@@ -314,6 +430,12 @@ def report(a) -> int:
     print("  ".join(h.ljust(w[0]) if i == 0 else h.rjust(w[i]) for i, h in enumerate([a.by] + hdr)))
     for r in lines:
         print("  ".join(c.ljust(w[0]) if i == 0 else c.rjust(w[i]) for i, c in enumerate(r)))
+    try:
+        n = C.load_private().count
+    except C.PrivateError:
+        n = 0
+    if n:
+        print(f"(excludes {n} private marker(s) on this machine; not identified)")
     return 0
 
 
@@ -325,6 +447,9 @@ def main(argv=None) -> int:
     r.add_argument("--sweep", action="store_true")
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--quiet", action="store_true")
+    f = sub.add_parser("forget", help="drop a stretch of your own usage from the ledger (DESIGN 7): --last 90m | --since TIME | --session ID")
+    f.add_argument("--last"); f.add_argument("--since"); f.add_argument("--session"); f.add_argument("--agent", default="any")
+    f.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("report")
     p.add_argument("--task"); p.add_argument("--agent"); p.add_argument("--user"); p.add_argument("--since")
     p.add_argument("--by", default="task", choices=["task", "agent", "user", "model", "effort", "session", "date"])
@@ -340,6 +465,8 @@ def main(argv=None) -> int:
                 C.log_error("usage_ledger --from-hook", f"{type(e).__name__}: {e}")
                 return 0
         return record(a)
+    if a.cmd == "forget":
+        return forget(a)
     return report(a)
 
 

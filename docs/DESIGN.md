@@ -424,6 +424,13 @@ and `forget` must say so.
 - Reports append "excludes N private session(s)" without identifying them.
 - Fail toward not recording: if the marker cannot be read, skip the session.
 
+### 7.3a Built 2026-12-02
+`task.py private` / `resume` and `usage_ledger.py forget --last | --since | --session` (`--dry-run` shows what would change). Markers are `private` / `resume` events, closed
+`window` ranges and `session` exclusions in `.collab/private.jsonl`. Dropped calls are not recorded and not counted as `unassigned`; a later sweep drops them again, so deleting
+the marker file brings them back at the next sweep (the person's own choice). An unreadable marker file stops recording and writes to `.collab/hook_errors.log`. `forget`
+removes the person's own rows of each affected session and re-records it from the transcript; it says when the removed rows were already committed. Reports and the
+viewer say "excludes N private marker(s)". Tested with Claude transcripts; the Codex path is shared code but has no forget test yet.
+
 ### 7.4 Deferred
 `counts-only` mode (daily totals, no session ids or fine timestamps) and standing rules (by directory/time of day)
 are worth building when other teams adopt. Decide the default for new adopters then.

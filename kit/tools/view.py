@@ -630,8 +630,13 @@ def page_usage(data: Data, L: Links, q: dict) -> str:
     flt = (f'<p class="note">Showing only usage with task <code>{esc(only)}</code>. <a href="{esc(L.page("usage"))}">Show all</a>. '
            + (f"To stop new usage landing here, start a task before the work: <code>python3 {Path(__file__).resolve().parent.name}/task.py start &lt;yyyy-mm-dd-name&gt;</code>."
               if only == "unassigned" else "") + "</p>") if only else ""
+    try:
+        pv = sum(1 for l in (data.root / ".collab" / "private.jsonl").read_text().splitlines() if l.strip())
+    except OSError:
+        pv = 0
     b = [flt, f"<h1>Usage</h1><p class=sub>Counts only, from {len({r['_file'] for r in data.usage})} ledger file(s); {len(rows)} session-slices. "
-         f"Cache hit = cache read / (uncached + cache read + cache write).</p>",
+         f"Cache hit = cache read / (uncached + cache read + cache write)."
+         + (f" This machine excludes {pv} private marker(s); they are not identified." if pv else "") + "</p>",
          f'<p>Group by: {switch or GROUP_LABEL[by]}</p>']
     b.append(table([GROUP_LABEL[by], "calls", "uncached in", "cache read", "cache write", "output", "", "hit"], trows, (1, 2, 3, 4, 5, 7)))
     b.append(f'<p class=sub>Total: {fmt(tot["api_calls"])} calls, {fmt(tot["output"])} output tokens, {fmt(tot["reasoning"])} reasoning tokens.</p>')
