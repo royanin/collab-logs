@@ -60,3 +60,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-03 | `kit` | Install uses a well-formed existing LOG in place and replaces prototype hooks (O1, O2); manifest fix | task:2026-12-02-build-backlog |
 | 2026-12-03 | `kit` | K1 --skip-logged-days and F15 origin row built; all 22 rehearsal findings closed out | task:2026-12-02-build-backlog |
 | 2026-12-03 | `demo-a` | Tour page for demos, retrofit demo C, SCREENCAST script; three kit bugs found by C fixed | task:2026-12-02-build-backlog |
+| 2026-12-03 | `kit` | Taken names: own LOG, queue, tasks untouched; kit uses `_kit_<n>`; harvest step | task:2026-12-02-build-backlog |

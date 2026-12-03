@@ -2,6 +2,7 @@
 check and the approval list. Each test builds a throwaway git repo. Run: python3 -m unittest discover -s tests -v"""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -133,15 +134,19 @@ class Install(Repo):
         r = subprocess.run([sys.executable, str(self.t / "kit_x" / "collab_config.py"), "get", "records.log"], capture_output=True, text=True, cwd=self.t)
         self.assertEqual(r.stdout.strip(), "plan/LOG.md")
 
-    def test_existing_record_file_is_relocated_not_overwritten(self):
+    def test_a_taken_record_name_is_left_alone_and_the_kit_uses_another(self):
         self.put("plan/LOG.md", "my own log\n")
         self.commit()
         p, rc = self.install()
         self.assertEqual(rc, 0)
         self.assertEqual((self.t / "plan/LOG.md").read_text(), "my own log\n")
-        self.assertTrue((self.t / "plan/collab/LOG.md").exists())
-        self.assertIn('log = "plan/collab/LOG.md"', (self.t / "collab.toml").read_text())
-        self.assertIn("plan/collab/LOG.md", (self.t / "AGENTS.md").read_text())
+        self.assertTrue((self.t / "plan/LOG_kit_1.md").exists())
+        toml = (self.t / "collab.toml").read_text()
+        self.assertIn('log = "plan/LOG_kit_1.md"', toml)
+        self.assertIn('[legacy]', toml)
+        self.assertIn('log = "plan/LOG.md"', toml.split("[legacy]")[1])
+        self.assertIn("plan/LOG_kit_1.md", (self.t / "AGENTS.md").read_text())
+        self.assertIn("NAME TAKEN: plan/LOG.md", A.report(p))
         self.assertEqual(A.additions_only(self.t, "HEAD"), [])
 
     def test_conflicting_kit_owned_file_stops_everything_before_writing(self):
@@ -244,35 +249,78 @@ class Install(Repo):
         self.assertIn("NOTE: .githooks/pre-commit already runs", A.report(p))
         self.assertIn("usage_ledger.py record --quiet", (self.t / ".githooks/pre-commit").read_text())
 
-    def test_a_well_formed_existing_log_and_queue_are_used_in_place(self):
-        log = ("# Project log\nSome intro text that the kit does not own.\n\n| Date | Area | What | Pointer |\n|---|---|---|---|\n"
-               "| 2026-02-01 | `a` | " + "a very long first row " * 12 + " | task:x |\n| 2026-01-15 | `b` | a row out of date order | task:y |\n"
-               "\n### 2026-03\nA line of prose between rows.\n| 2026-03-02 | `c` | after a month heading | task:z |\n")
+    def test_a_hand_kept_log_queue_and_task_folder_are_never_read_or_used_whatever_their_shape(self):
+        log = "# Project log\n\n| Date | Area | What | Pointer |\n|---|---|---|---|\n| 2026-02-01 | `a` | a row | task:x |\n"
         queue = "# Open work\n\n| ID | Item | Status | Next |\n|---|---|---|---|\n| A1 | thing | open | do it |\n"
         self.put("plan/LOG.md", log)
         self.put("plan/open_work_next.md", queue)
+        self.put("plan/tasks/2026-01-01_old.md", "an old doc\n")
         self.commit()
         p, rc = self.install()
-        self.assertEqual((rc, p.adopted, p.relocated), (0, {"log": "plan/LOG.md", "queue": "plan/open_work_next.md"}, {}))
+        self.assertEqual(rc, 0)
+        self.assertEqual(p.relocated, {"log": "plan/LOG_kit_1.md", "queue": "plan/open_work_next_kit_1.md", "tasks": "plan/tasks_kit_1"})
+        self.assertEqual(p.legacy, {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "tasks": "plan/tasks"})
         self.assertEqual((self.t / "plan/LOG.md").read_text(), log)
         self.assertEqual((self.t / "plan/open_work_next.md").read_text(), queue)
+        self.assertEqual(sorted(f.name for f in (self.t / "plan/tasks").iterdir()), ["2026-01-01_old.md"])        # no placeholder added to the project's folder
+        self.assertTrue((self.t / "plan/tasks_kit_1/.gitkeep").exists())
         self.assertFalse((self.t / "plan/collab").exists())
-        self.assertIn("using existing log in place: plan/LOG.md", A.report(p))
-        self.assertNotIn("plan/LOG.md", (self.t / "docs/collab/MANIFEST").read_text())
         self.assertEqual(A.additions_only(self.t, "HEAD"), [])
-        self.assertEqual(A.install(A.build(self.t)), 0)                       # a second run is quiet, no conflict
+        self.assertEqual(A.install(A.build(self.t)), 0)                         # a second run keeps the names it chose
+        again = A.build(self.t)
+        self.assertEqual((again.relocated, again.legacy), ({}, p.legacy))        # read back from collab.toml
+        self.assertFalse((self.t / "plan/LOG_kit_2.md").exists())
         self.assertEqual(A.upgrade(self.t), (0, ["already up to date"]))
         self.assertEqual(A.remove(self.t, True)[0], 0)
-        self.assertEqual((self.t / "plan/LOG.md").read_text(), log)           # removing the kit never touches the project's records
+        self.assertEqual((self.t / "plan/LOG.md").read_text(), log)             # removing the kit never touches the project's records
 
-    def test_a_log_that_is_not_in_the_table_shape_is_still_relocated(self):
-        for name, text in (("no header", "| 2026-01-01 | a | b | c |\n"), ("bad row", "| Date | Area | What | Pointer |\n|---|---|---|---|\n| soon | a | b | c |\n"),
-                           ("prose", "We did things.\n"), ("no rows", "| Date | Area | What | Pointer |\n|---|---|---|---|\n")):
-            with self.subTest(name):
-                self.put("plan/LOG.md", text)
-                self.assertEqual(A.build(self.t).relocated.get("log"), "plan/collab/LOG.md")
-        self.put("plan/open_work_next.md", "| Task | Owner |\n|---|---|\n| x | y |\n")
-        self.assertEqual(A.build(self.t).relocated.get("queue"), "plan/collab/open_work_next.md")
+    def test_doctor_lists_the_unharvested_legacy_file_until_it_is_marked_done(self):
+        self.put("plan/LOG.md", "mine\n")
+        self.commit()
+        self.assertEqual(self.install()[1], 0)
+        def doctor():
+            r = subprocess.run([sys.executable, str(self.t / "collab/doctor.py")], capture_output=True, text=True, cwd=self.t)
+            self.assertNotIn("FAIL", r.stdout)
+            return next(l for l in r.stdout.splitlines() if "legacy records" in l)
+        self.assertIn("not harvested yet", doctor())
+        self.assertIn("log: plan/LOG.md", doctor())
+        toml = self.t / "collab.toml"
+        toml.write_text(toml.read_text().replace('[legacy]', '[legacy]\nharvested = ["log"]'))
+        self.assertIn("harvest done", doctor())
+
+    def test_the_next_free_name_is_taken_and_a_chosen_name_wins(self):
+        self.put("plan/LOG.md", "mine\n")
+        self.put("plan/LOG_kit_1.md", "also mine\n")
+        self.commit()
+        self.assertEqual(A.build(self.t).relocated["log"], "plan/LOG_kit_2.md")
+        p = A.build(self.t, names={"log": "plan/events.md"})
+        self.assertEqual((p.records["log"], p.legacy["log"]), ("plan/events.md", "plan/LOG.md"))
+        self.put("plan/events.md", "x\n")
+        self.assertTrue(any("that path exists" in why for _, why in A.build(self.t, names={"log": "plan/events.md"}).conflicts))
+
+    def test_an_empty_task_folder_or_the_kits_own_is_not_a_clash(self):
+        (self.t / "plan/tasks").mkdir(parents=True)
+        (self.t / "plan/tasks/.gitkeep").write_text("")
+        self.assertEqual(A.build(self.t).relocated, {})
+        p, rc = self.install()
+        self.assertEqual((rc, A.build(self.t).relocated), (0, {}))
+
+    def test_no_default_record_path_is_left_in_a_rendered_file_when_all_are_renamed(self):
+        self.put("plan/LOG.md", "mine\n")
+        self.put("plan/open_work_next.md", "mine\n")
+        self.put("plan/tasks/x.md", "mine\n")
+        self.commit()
+        p, rc = self.install()
+        self.assertEqual(rc, 0)
+        left = []
+        for line in (self.t / "docs/collab/MANIFEST").read_text().splitlines():
+            f = line.partition("  ")[2]
+            if f and "#" not in f and (self.t / f).is_file() and f != "collab.toml":
+                text = (self.t / f).read_text()
+                left += [f"{f}: {m}" for m in re.findall(r"plan/(?:LOG\.md|open_work_next\.md|tasks(?![\w])|usage_kit)", text)]
+        agents = (self.t / "AGENTS.md").read_text()
+        left += [f"AGENTS.md: {m}" for m in re.findall(r"plan/(?:LOG\.md|open_work_next\.md|tasks(?![\w]))", agents)]
+        self.assertEqual(left, [])
 
     def test_existing_precommit_hook_is_a_chain_proposal(self):
         self.put(".githooks/pre-commit", "#!/bin/bash\necho mine\n")
@@ -301,7 +349,7 @@ class Install(Repo):
         self.put(".gitattributes", "*.png binary\n")
         self.commit()
         pr = [x for x in A.build(self.t).proposals if x["path"] == ".gitattributes"][0]
-        self.assertEqual(pr["new"], "*.png binary\nplan/collab/LOG.md merge=union\n")
+        self.assertEqual(pr["new"], "*.png binary\nplan/LOG_kit_1.md merge=union\n")
 
     def test_dirty_tracked_tree_refuses_to_install(self):
         self.put("README.md", "changed\n")

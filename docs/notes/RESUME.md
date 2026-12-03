@@ -27,6 +27,7 @@ Run from the repo root: `python3 -W error::ResourceWarning -m unittest discover 
   `secrets_scan.py` (backfill, candidate listing, opt-in pre-commit), guardrails Z2, Z4, Z5 (`adopt.py drift`) as tests, Z1 and Z7 in `demos/tests`, Z6 passes (`demos/z6_extractability.py`).
 - **Adoption (`kit/tools/adopt.py`, run from the kit source):** `plan`, `inventory`, `install`, `approvals`, `apply`, `check`, `init` (greenfield), `upgrade`, `remove`, `join`, `prove` (starts the real agents), `drift`, `install --with-ci`.
 - **Viewer (`kit/tools/view.py`):** read-only pages on 127.0.0.1 (overview, LOG with filters that apply as you change them, row and commit pages, queue incl. tables-only view, tasks, usage by 7 groupings, docs); `--export DIR` for static HTML.
+- **Taken names (2026-12-03):** a project's own LOG, queue or task folder with the standard name is never read or used; the kit takes `<name>_kit_<n>` (or `--name`), `[legacy]` in `collab.toml` remembers the own file, and an agent harvests it for Gate B review (ADOPT step 5b; no script, so not yet tried with a real agent). Replaces the earlier use-in-place rule.
 - **Backfill (`kit/tools/backfill.py`):** deterministic `draft` and `accept` (no model).
 - **Demos:** scripted mode only; ledger in a demo is synthetic and says so.
 **Not built:** live-agent demo mode and episode prompt files (9.5), episodes 5-8; backfill model tiers 2 and 3 and U6

@@ -22,7 +22,7 @@ Record the terminal and a browser window side by side. Use a fresh folder; `make
 |---|---|---|
 | 1. The project | `python3 demos/make_demo.py c --out ~/collab-demos/c-1 --at-episode 1`; `cd` there; `git log --oneline \| head`; `cat plan/LOG.md` | an ordinary project with a history and a hand-written log |
 | 2. Look first | `python3 <kit>/tools/adopt.py plan --target .` | what the kit found, what it would add, what it would ask about; nothing written |
-| 3. Install | `git switch -c collab/adopt`; `python3 <kit>/tools/adopt.py install --target .`; `git status --short` | only new files; "using existing log in place" |
+| 3. Install | `git switch -c collab/adopt`; `python3 <kit>/tools/adopt.py install --target .`; `git status --short` | only new files; "NAME TAKEN: plan/LOG.md ... the kit uses plan/LOG_kit_1.md" |
 | 4. Approve | `python3 <kit>/tools/adopt.py approvals --target .`; then `python3 <kit>/tools/consent.py --root . --open` | each change to a file you own as a diff with a checkbox, a preview, a confirm button |
 | 5. Backfill | `python3 collab/backfill.py draft --skip-logged-days --out docs/collab/backfill_drafts.md`; tick rows in the consent page (Gate B) | history becomes draft rows; you drop the noise; accepted rows slot into your own log by date |
 | 6. Work | start the agent in the folder; ask for a small change; `python3 collab/task.py status` | a task doc written before the code, a LOG row, a queue row |

@@ -5,7 +5,7 @@
     python3 tools/backfill.py accept FILE                                                      # append the rows marked [x] to the LOG
 
 Commits are clustered by day and area (one row per cluster, so small commits do not each get a row). A commit that touches only the
-records themselves (LOG, queue, usage ledger) is skipped, and so is a commit that only installs the kit or applies its approved touch points. The area comes from `[areas]` in collab.toml (longest matching path prefix),
+records themselves (LOG, queue, usage ledger, draft files, collab.toml) is skipped, and so is a commit that only installs the kit or applies its approved touch points. The area comes from `[areas]` in collab.toml (longest matching path prefix),
 else the commit's top-level folder. Every row is labelled `inferred:<hash>`; long first lines are cut at a word boundary and flagged
 `[trimmed]` in the review file so the reviewer can rewrite them. Rows already in the LOG (by hash) are not drafted again.
 `--skip-logged-days` leaves out days that already have a LOG row (for a project whose hand-written log already covers its work). When the repo's first commit looks like an
@@ -80,12 +80,15 @@ def is_adoption(files: list, kit: set) -> bool:
     return bool(files) and anchored and all(f in kit or f in TOUCH_POINTS or f.startswith("docs/collab/") for f in files)
 
 
+DRAFT_RE = re.compile(r"_(backfill|harvest)_drafts\.md$")
+
+
 def clusters(cs: list, cfg: dict, records: set, kit: set = frozenset()) -> list:
     groups: "OrderedDict[tuple, list]" = OrderedDict()
     for c in cs:
         if is_adoption(c["files"], kit):
             continue                                              # installing or approving the kit is not project work
-        files = [f for f in c["files"] if not any(f == r or f.startswith(r.rstrip("/") + "/") for r in records)]
+        files = [f for f in c["files"] if not any(f == r or f.startswith(r.rstrip("/") + "/") for r in records) and not DRAFT_RE.search(f) and f != "collab.toml"]
         if c["files"] and not files:
             continue                                              # bookkeeping only (LOG, queue, ledger)
         areas = Counter(area_of(f, cfg["areas"]) for f in files) or Counter(["root"])

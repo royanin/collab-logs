@@ -112,6 +112,13 @@ def checks(root: Path) -> list:
             add("WARN" if probs else "OK", "LOG lint", f"{len(probs)} problem(s); first: line {probs[0][0]}: {probs[0][1]}" if probs else "rows are well-formed")
     except Exception as e:                    # noqa: BLE001
         add("WARN", "LOG lint", f"could not check: {e}")
+    # 7d. the project's own files that kept the standard names (the kit never reads them itself; an agent harvests them on request)
+    legacy = {k: v for k, v in cfg.get("legacy", {}).items() if isinstance(v, str)}
+    if legacy:
+        done = cfg.get("legacy", {}).get("harvested", [])
+        todo = [f"{k}: {v}" for k, v in legacy.items() if k not in done and (root / v).exists()]
+        add("OK", "legacy records", ("not harvested yet (docs/collab/ADOPT.md, step 5b; then list the key in [legacy] harvested): " + "; ".join(todo)) if todo
+            else "the project's own " + ", ".join(legacy) + " kept; harvest done or the file is gone")
     # 8. kit-owned files edited by hand (the project's own records and the files it owns are meant to change: not listed)
     man = root / "docs" / "collab" / "MANIFEST"
     if man.exists():

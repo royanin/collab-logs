@@ -16,6 +16,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -117,14 +118,21 @@ class Ctx:
     def task_end(self, agent: str = "any") -> None:
         self.run(sys.executable, f"{self.installed_kit}/task.py", "end", "--agent", agent)
 
+    def record_path(self, key: str, default: str) -> str:
+        """The path collab.toml gives a record (the kit uses another name when the project's own file took the standard one)."""
+        toml = self.out / "collab.toml"
+        m = re.search(rf'^{key} = "([^"]+)"', toml.read_text().split("[legacy]")[0], re.M) if toml.exists() else None
+        return m.group(1) if m else default
+
     def log_row(self, area: str, what: str, pointer: str) -> None:
-        self.append("plan/LOG.md", f"| {self.today} | `{area}` | {what} | {pointer} |\n")
+        self.append(self.record_path("log", "plan/LOG.md"), f"| {self.today} | `{area}` | {what} | {pointer} |\n")
 
     def queue_set(self, rows: list) -> None:
         """Rewrite the queue table: rows are (id, item, status, next step, task doc)."""
-        head = (self.read("plan/open_work_next.md").split("| ID |")[0])
+        queue = self.record_path("queue", "plan/open_work_next.md")
+        head = (self.read(queue).split("| ID |")[0])
         body = "| ID | Item | Status | Next step | Task doc |\n|---|---|---|---|---|\n" + "".join("| " + " | ".join(r) + " |\n" for r in rows)
-        self.write("plan/open_work_next.md", head + body)
+        self.write(queue, head + body)
 
     def usage(self, agent: str, task: str, model: str, effort: str, calls: int, tokens: tuple, session: str, active_s: int = 600) -> None:
         """One synthetic ledger row (scripted mode has no real agent). tokens = (input_uncached, cache_read, cache_write, output)."""
@@ -232,11 +240,14 @@ def check(out: Path) -> list:
     mod, rdir = load_recipe(m["recipe"])
     if m["recipe_hash"] != recipe_hash(rdir):
         bad.append("the recipe changed since this demo was generated (recipe hash differs)")
-    docs = sorted((out / "plan" / "tasks").glob("*.md")) if (out / "plan" / "tasks").is_dir() else []
+    toml = (out / "collab.toml").read_text().split("[legacy]")[0] if (out / "collab.toml").exists() else ""
+    rec = lambda key, default: (re.search(rf'^{key} = "([^"]+)"', toml, re.M) or [None, default])[1]
+    tasks_dir, log_path = out / rec("tasks", "plan/tasks"), out / rec("log", "plan/LOG.md")
+    docs = [d for d in sorted(tasks_dir.glob("*.md")) if not d.name.endswith("_drafts.md")] if tasks_dir.is_dir() else []
     open_docs = [d.name for d in docs if "status: done" not in d.read_text()[:300]]
     if m["episodes_replayed"] == m["episodes_total"] and open_docs:
         bad.append(f"task docs not closed: {', '.join(open_docs)}")
-    log = (out / "plan" / "LOG.md").read_text() if (out / "plan" / "LOG.md").is_file() else ""
+    log = log_path.read_text() if log_path.is_file() else ""
     for d in docs:
         slug = d.stem
         if f"task:{slug}" not in log:

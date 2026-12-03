@@ -126,8 +126,8 @@ class Upgrade(Installed):
         (d / "plan/LOG.md").write_text("mine\n")
         sh(d, "git", "add", "-A")
         sh(d, "git", "commit", "-q", "-m", "c")
-        self.assertEqual(A.install(A.build(d))[0] if False else A.install(A.build(d)), 0)
-        self.assertTrue((d / "plan/collab/LOG.md").exists())
+        self.assertEqual(A.install(A.build(d)), 0)
+        self.assertTrue((d / "plan/LOG_kit_1.md").exists())
         self.assertEqual(A.upgrade(d), (0, ["already up to date"]))
         self.assertEqual((d / "plan/LOG.md").read_text(), "mine\n")
 

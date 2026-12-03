@@ -131,6 +131,17 @@ class SkipLoggedDays(Repo):
 
 
 class KitCommits(Repo):
+    def test_a_commit_of_draft_files_and_collab_toml_alone_is_bookkeeping_but_mixed_with_source_it_is_work(self):
+        self.commit("2026-01-02", "Real work", ["src/a.py"])
+        (self.t / "collab.toml").write_text('project = "x"\n')
+        self.commit("2026-01-03", "Harvest the own log", ["plan/tasks/2026-01-03_harvest_drafts.md", "plan/tasks/2026-01-03_backfill_drafts.md"])
+        (self.t / "collab.toml").write_text('project = "y"\n')
+        self.commit("2026-01-04", "Tune collab.toml and the code", ["src/b.py"])
+        text, n, _ = self.rows()
+        self.assertEqual(n, 2)
+        self.assertNotIn("Harvest the own log", "".join(l for l in text.splitlines() if l.startswith("- [ ] |")))
+        self.assertIn("Tune collab.toml and the code", text)
+
     def test_commits_that_only_install_or_approve_the_kit_are_not_drafted_but_real_edits_to_the_same_files_are(self):
         self.commit("2026-01-02", "Real work", ["src/a.py"])
         (self.t / "docs/collab").mkdir(parents=True)

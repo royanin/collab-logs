@@ -140,6 +140,13 @@ def page_approvals(c: Ctx) -> str:
     banner = ""
     if "STATUS: APPROVED" in state:
         banner = '<div class="note ok">An answer is already recorded in the approval list. You can apply more items; each answer is appended.</div>'
+    names = ""
+    if plan.legacy:
+        lines = "".join(f"<li>Your <b>{esc(k)}</b> <code>{esc(v)}</code> is not touched and not read by the kit. The kit uses <code>{esc(plan.records[k])}</code> instead.</li>"
+                        for k, v in plan.legacy.items())
+        names = (f'<div class="note"><b>Names already taken.</b><ul>{lines}</ul>To choose another name, run <code>adopt.py install --name log=PATH</code> '
+                 f'(or queue=, tasks=) before the install; to keep the standard name, move your file first. Afterwards an agent can harvest your file into the '
+                 f'kit\'s: it drafts rows, and you review them on the Gate B page (docs/collab/ADOPT.md, step 5b).</div>')
     items = []
     for i, pr in approval_ids(plan).items():
         diff = A.diff_text(pr["path"], pr["old"], pr["new"]) or "(no change)"
@@ -148,7 +155,7 @@ def page_approvals(c: Ctx) -> str:
     if not plan.proposals:
         items.append('<p class="empty">No touch-point changes are proposed.</p>')
     items.append(f'<div class="item"><label><input type="checkbox" name="item" value="hooks"> <b>hooks</b></label><div class="sub">{esc(HOOKS_TEXT)}</div></div>')
-    body = ("<h1>Approval list</h1><p class=\"sub\">Nothing is pre-selected. Tick the changes you accept; the next screen shows what will be written.</p>" + banner +
+    body = ("<h1>Approval list</h1><p class=\"sub\">Nothing is pre-selected. Tick the changes you accept; the next screen shows what will be written.</p>" + banner + names +
             c.form("approvals-preview", "".join(items) + '<div class="actions"><button class="go">Preview what will be written</button></div>'))
     return page(c, "Approval list", body, "approvals")
 
@@ -305,7 +312,7 @@ ROW_RE = re.compile(r"^- \[[ xX]\] (\|.*\|)\s*(?:\[trimmed\])?\s*$")
 
 def draft_files(c: Ctx) -> list:
     d = c.root / c.cfg["records"]["tasks"]
-    return sorted(d.glob("*_backfill_drafts.md")) if d.is_dir() else []
+    return sorted(list(d.glob("*_backfill_drafts.md")) + list(d.glob("*_harvest_drafts.md"))) if d.is_dir() else []      # from git history, or an agent's harvest of the project's own LOG
 
 
 def parse_drafts(text: str, in_log: str) -> list:
@@ -320,7 +327,7 @@ def parse_drafts(text: str, in_log: str) -> list:
             cur["hashes"].append(h.group(1))
     def logged(d):
         pointer = d["row"].strip("|").split("|")[-1].strip()
-        return (bool(d["hashes"]) and any(h in in_log for h in d["hashes"])) or ("#origin" in pointer and pointer in in_log)       # the origin row has no commit comment
+        return (bool(d["hashes"]) and any(h in in_log for h in d["hashes"])) or (("#origin" in pointer or pointer.startswith("harvested:")) and pointer in in_log)       # these rows have no commit comment
     return [d for d in out if not logged(d)]
 
 

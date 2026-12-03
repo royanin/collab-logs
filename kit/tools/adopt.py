@@ -3,7 +3,7 @@
 
     python3 kit/tools/adopt.py plan      --target DIR [--kitdir collab]   # steps 0 and 1: preflight + inventory; writes nothing
     python3 kit/tools/adopt.py inventory --target DIR [--write]           # the inventory alone; --write saves docs/collab/inventory.md
-    python3 kit/tools/adopt.py install   --target DIR [--kitdir collab]   # step 2: kit-owned files only, rendered; manifest last
+    python3 kit/tools/adopt.py install   --target DIR [--kitdir collab] [--name log=PATH]   # step 2: kit-owned files only, rendered; manifest last
     python3 kit/tools/adopt.py approvals --target DIR                     # step 3: the one numbered approval list (nothing applied)
     python3 kit/tools/adopt.py apply     --target DIR --approve all|1.1,hooks [--base REV]   # after the person answers the list
     python3 kit/tools/adopt.py check     --target DIR --base REV          # the additions-only check (11.1 rule 2)
@@ -13,8 +13,8 @@
     python3 kit/tools/adopt.py join      --target DIR                     # a teammate's clone of an adopted repo: hooks path, identity, what is recorded
     python3 kit/tools/adopt.py prove     --target DIR [--agents claude,codex]   # step 4: start each agent fresh and check it learned the protocol
 
-The installer never overwrites: a file it would create that already exists is either identical (skipped), a record file (relocated
-and recorded in collab.toml), or a conflict (the whole install stops before writing anything). Touch points (AGENTS.md and CLAUDE.md
+The installer never overwrites: a file it would create that already exists is either identical (skipped), a record file (the kit's
+record files then get `<name>_kit_<n>`, recorded in collab.toml, and the project's own stays untouched), or a conflict (the whole install stops before writing anything). Touch points (AGENTS.md and CLAUDE.md
 that already exist, .gitignore, .gitattributes, an existing .claude/settings.json or pre-commit hook) are never written here: they
 become numbered proposals in the approval list. Python 3.9+, standard library only."""
 from __future__ import annotations
@@ -171,7 +171,8 @@ class Plan:
         self.records = {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "tasks": "plan/tasks", "usage": "plan/usage"}
         self.relocated: dict = {}
         self.notes: list = []               # things the person should know that are not touch points
-        self.adopted: dict = {}             # key -> path of an existing well-formed LOG or queue that is used in place
+        self.names: dict = {}               # key -> a path the person chose (--name key=path) in place of the kit's own pick
+        self.legacy: dict = {}              # key -> the project's own file or folder that took the standard name (the kit uses another; harvest reads this one)
         self.writes: dict = {}              # dest -> (bytes, mode)
         self.proposals: list = []           # touch points: {"path", "why", "kind", "new" (text), "old" (text or None)}
         self.skipped: list = []             # (dest, reason) identical already present
@@ -180,12 +181,16 @@ class Plan:
         self.block: str = ""                # the rendered kit block for AGENTS.md
 
 
+RECORD_DEFAULTS = {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "tasks": "plan/tasks", "usage": "plan/usage"}
+DEFAULT_RE = re.compile("|".join(re.escape(v) + r"(?!\w)" for v in RECORD_DEFAULTS.values()))
+
+
 def rewrite(text: str, p: Plan) -> str:
     """Rewrite kit-source literals for this project: `tools/` -> kit dir, default record paths -> configured ones, install keys."""
     text = re.sub(r"(?<![\w.-])tools/", p.kitdir + "/", text)
-    for key, default in (("log", "plan/LOG.md"), ("queue", "plan/open_work_next.md")):
-        if p.records[key] != default:
-            text = text.replace(default, p.records[key])
+    by_default = {v: p.records[k] for k, v in RECORD_DEFAULTS.items() if p.records[k] != v}
+    if by_default:
+        text = DEFAULT_RE.sub(lambda m: by_default.get(m.group(0), m.group(0)), text)      # one pass, so a new value is never rewritten again
     values = {"project": p.project, "adoption_status": p.status}
     for k, v in values.items():
         text = text.replace("{{" + k + "}}", v)
@@ -220,38 +225,39 @@ def owned_by_kit(target: Path) -> set:
     return {l.partition("  ")[2] for l in man.read_text().splitlines()} if man.exists() else set()
 
 
-def conforming(key: str, path: Path) -> bool:
-    """Is this existing file already a LOG (or queue) in the kit's table shape? Judged by structure only: a long row, a date out of order, a month heading or a
-    line of prose between rows is still usable (`doctor` reports them as lint warnings)."""
-    try:
-        lines = path.read_text().splitlines()
-    except (OSError, UnicodeDecodeError):
+def kit_name(rel: str, n: int) -> str:
+    q = Path(rel)
+    return str(q.with_name(f"{q.stem}_kit_{n}{q.suffix}"))
+
+
+def taken(target: Path, rel: str, folder: bool) -> bool:
+    """Is this path the project's own? Not if it is absent, an empty folder, or something an earlier install of the kit wrote."""
+    path = target / rel
+    if not path.exists() and not path.is_symlink():
         return False
-    if key == "log":
-        if not any(re.match(r"^\|\s*Date\s*\|", l, re.I) for l in lines):
+    if folder:
+        if f"{rel}/.gitkeep" in owned_by_kit(target):
             return False
-        probs = lint_log.lint(lines, 10 ** 9)
-        rows = [l for l in lines if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)]
-        return bool(rows) and not any(m.startswith("not a valid row") for _, m in probs)       # headings and prose between rows are tolerated (doctor still reports them)
-    head = next((l for l in lines if re.match(r"^\|\s*ID\s*\|", l, re.I)), "")
-    return bool(head) and bool(re.search(r"\|\s*Status\s*\|", head, re.I)) and any(re.match(r"^\|\s*[A-Za-z]+\d+\s*\|", l) for l in lines)
+        return path.is_file() or any(c.name != ".gitkeep" for c in path.iterdir())
+    return rel not in owned_by_kit(target)
 
 
-def relocate(p: Plan, key: str, rel: str) -> str:
-    """A path that already exists is never overwritten. If it is already a well-formed LOG or queue it is used in place (nothing written, recorded in the
-    report); otherwise the kit's file goes to `plan/collab/<name>`, recorded in collab.toml."""
-    if not (p.target / rel).exists() or rel in owned_by_kit(p.target):
-        return rel                      # absent, or written by an earlier install (so a re-run is idempotent)
-    if conforming(key, p.target / rel):
-        p.adopted[key] = rel
+def claim(p: Plan, key: str, rel: str, folder: bool = False) -> str:
+    """The kit never reads, extends or moves a record the project already has under the standard name (its schema is unknown). If the name is taken the kit
+    uses `<name>_kit_<n>` (first free n), recorded in collab.toml under [records], and the project's own path under [legacy] for the harvest."""
+    if not taken(p.target, rel, folder):
         return rel
-    alt = str(Path(rel).parent / "collab" / Path(rel).name)
-    p.relocated[key] = alt
+    n = 1
+    while taken(p.target, kit_name(rel, n), folder):
+        n += 1
+    alt = kit_name(rel, n)
+    p.legacy[key], p.relocated[key] = rel, alt
     return alt
 
 
-def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status: str = "in-progress", with_ci: bool = False) -> Plan:
+def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status: str = "in-progress", with_ci: bool = False, names: dict = None) -> Plan:
     p = Plan(target, kitdir, project or target.name, status)
+    p.names = dict(names or {})
     kd = target / kitdir
     foreign = kd.exists() and not (kd / "collab_config.py").exists() and any(c.name != "__pycache__" for c in kd.iterdir())
     if foreign:                    # an empty folder, or one holding only bytecode caches, is not in the way
@@ -259,14 +265,24 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
         p.conflicts.append((kitdir + "/", f"a folder with that name exists and is not the kit; use --kitdir {alt}"))
     if (target / "collab.toml").is_file():
         try:
-            p.records.update({k: v for k, v in K.load(target)["records"].items() if k in p.records})
+            cfg = K.load(target)
+            p.records.update({k: v for k, v in cfg["records"].items() if k in p.records})
+            p.legacy.update({k: v for k, v in cfg.get("legacy", {}).items() if k in p.records and isinstance(v, str)})
         except Exception:                      # noqa: BLE001  a broken collab.toml is reported by doctor; fall back to the defaults
             pass
     else:
         for key in ("log", "queue"):
-            p.records[key] = relocate(p, key, p.records[key])
+            p.records[key] = claim(p, key, p.records[key])
         if (target / "plan/review").is_dir() and not (target / p.records["tasks"]).is_dir():
-            p.records["tasks"] = "plan/review"      # an existing project keeps its task-doc folder
+            p.records["tasks"] = "plan/review"      # an existing project keeps its task-doc folder (the kit's own earlier name for it)
+        else:
+            p.records["tasks"] = claim(p, "tasks", p.records["tasks"], folder=True)
+        for key, rel in p.names.items():            # a name the person chose on the command line (--name key=path)
+            if (target / rel).exists():
+                p.conflicts.append((rel, f"--name {key}={rel}: that path exists"))
+            else:
+                p.records[key] = rel
+                p.relocated[key] = rel
     # code, hooks
     for name in CODE:
         add_write(p, f"{kitdir}/{name}", rewrite((HERE / name).read_text(), p).encode(), 0o755 if name == "doctor.py" else 0o644)
@@ -277,12 +293,15 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     toml = re.sub(r'^project = ".*"$', f'project = "{p.project}"', toml, flags=re.M)
     for key, rel in p.relocated.items():
         toml = re.sub(rf'^{key} = "[^"]*"', f'{key} = "{rel}"', toml, flags=re.M)
+    if p.legacy:
+        toml += ("\n[legacy]                         # the project's own files that kept the standard names; the kit does not read or change them (harvest: docs/collab/ADOPT.md)\n"
+                 + "".join(f'{k} = "{v}"\n' for k, v in p.legacy.items()))
     add_write(p, "collab.toml", toml.encode())
     for tmpl, dest in (("PROTOCOL.md.tmpl", "docs/collab/PROTOCOL.md"), ("ADOPT.md.tmpl", "docs/collab/ADOPT.md"),
                        ("task_doc.md.tmpl", "docs/collab/task_doc.template.md")):
         add_write(p, dest, read_tmpl(tmpl, p).encode())
     for key, tmpl in (("log", "LOG.md.tmpl"), ("queue", "open_work_next.md.tmpl")):
-        if not (target / p.records[key]).exists():          # an existing record is the project's: used as it is, never written
+        if not (target / p.records[key]).exists():          # an existing one is the kit's own from an earlier install (it has grown): never rewritten
             add_write(p, p.records[key], read_tmpl(tmpl, p).encode())
         else:
             p.desired[p.records[key]] = (read_tmpl(tmpl, p).encode(), 0o644)
@@ -826,8 +845,11 @@ def report(p: Plan) -> str:
     out = [f"kit dir: {p.kitdir}/   project: {p.project}", f"{len(p.writes)} files to create (A):"]
     out += [f"  A {r}" for r in sorted(p.writes)]
     out += [f"already present and identical: {r}" for r, _ in p.skipped]
-    out += [f"relocated: {k} -> {v} (recorded in collab.toml)" for k, v in p.relocated.items()]
-    out += [f"using existing {k} in place: {v} (it is already in the kit's table shape; nothing is written to it)" for k, v in p.adopted.items()]
+    out += [f"NAME TAKEN: {p.legacy[k]} is the project's own {k}: it is not read or changed. The kit uses {v} instead (recorded in collab.toml; choose another with --name {k}=PATH)"
+            for k, v in p.relocated.items() if k in p.legacy]
+    out += [f"name chosen: {k} -> {v}" for k, v in p.relocated.items() if k not in p.legacy]
+    if p.legacy:
+        out.append("harvest later: an agent can read the project's own file(s) and draft rows in the kit's shape for review (docs/collab/ADOPT.md, step 5b)")
     out += [f"NOTE: {n}" for n in p.notes]
     out += [f"touch point, needs approval: {pr['path']} ({pr['kind']})" for pr in p.proposals]
     out += [f"CONFLICT: {r}: {why}" for r, why in p.conflicts]
@@ -847,6 +869,7 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="upgrade: show what would change")
     ap.add_argument("--yes", action="store_true", help="remove: actually delete (the default only lists)")
     ap.add_argument("--agents", default="claude,codex", help="prove: which agents to start")
+    ap.add_argument("--name", action="append", default=[], metavar="KEY=PATH", help="install: use PATH for the kit's log, queue or tasks (default: <name>_kit_<n> when the standard name is taken)")
     ap.add_argument("--approve", default="", help="apply: 'all', or item ids from the list, e.g. 1.1,1.3,hooks")
     a = ap.parse_args(argv)
     target = Path(a.target).resolve()
@@ -887,7 +910,11 @@ def main(argv=None) -> int:
         bad = additions_only(target, a.base)
         print("additions only: OK" if not bad else "NOT additions only:\n  " + "\n  ".join(bad))
         return 1 if bad else 0
-    p = build(target, a.kitdir, a.project, a.status, a.with_ci)
+    names = dict(x.split("=", 1) for x in a.name if "=" in x)
+    if set(names) - {"log", "queue", "tasks"} or len(names) != len(a.name):
+        print("--name takes log=PATH, queue=PATH or tasks=PATH", file=sys.stderr)
+        return 2
+    p = build(target, a.kitdir, a.project, a.status, a.with_ci, names)
     if a.cmd == "plan":
         for lvl, name, detail in preflight(target):
             print(f"{lvl:4}  {name}: {detail}")

@@ -1,5 +1,5 @@
 """Demo C: `tidy_shop`, a small inventory library that already has a history, its own LOG, AGENTS.md and hooks. The kit is adopted into it step by step (DESIGN 9, 11):
-install (additions only), approve the touch points, backfill from history, then work under the kit. A retrofit demo: its episodes adopt the kit instead of starting greenfield."""
+install (additions only; the project's own LOG keeps its name and the kit uses another), approve the touch points, harvest the own LOG, backfill the gaps from history, then work under the kit. A retrofit demo: its episodes adopt the kit instead of starting greenfield."""
 import json
 import os
 import subprocess
@@ -279,6 +279,22 @@ def ep2(ctx):
     ctx.commit("Apply the approved touch points (AGENTS.md block, pre-commit chain, settings merge, ignore rules)")
 
 
+def ep3(ctx):
+    """The harvest. A real agent reads the project's own LOG and drafts rows in the kit's shape (docs/collab/ADOPT.md, step 5b); this scripted stand-in does the same
+    for this log's four columns, then the person's accept step runs the same code as for any draft."""
+    ctx.at("2026-03-16", "10:00")
+    drafts = "plan/tasks/2026-03-16_harvest_drafts.md"
+    lines = ["# Harvest drafts (from plan/LOG.md, the project's own log; nothing here is in the kit's LOG yet)", ""]
+    for n, line in enumerate(ctx.read("plan/LOG.md").splitlines(), 1):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("| 2026") and len(cells) == 4:
+            lines.append(f"- [x] | {cells[0]} | {cells[1]} | {cells[2]} | harvested:plan/LOG.md#L{n} |")
+    ctx.write(drafts, "\n".join(lines) + "\n")
+    ctx.run(sys.executable, "collab/backfill.py", "accept", drafts)
+    ctx.append("collab.toml", 'harvested = ["log"]\n')           # the last section of collab.toml is [legacy]
+    ctx.commit("Harvest the project's own LOG into the kit's (8 rows, each pointing at its line in plan/LOG.md)")
+
+
 def _mark(review: str, drop: tuple) -> str:
     out = []
     for line in review.splitlines():
@@ -288,8 +304,8 @@ def _mark(review: str, drop: tuple) -> str:
     return "\n".join(out) + "\n"
 
 
-def ep3(ctx):
-    ctx.at("2026-03-16", "10:15")
+def ep4(ctx):
+    ctx.at("2026-03-16", "10:30")
     draft = "docs/collab/backfill_drafts.md"
     ctx.run(sys.executable, "collab/backfill.py", "draft", "--skip-logged-days", "--out", draft)
     ctx.write(draft, _mark(ctx.read(draft), drop=("WIP export", "typo in README")))        # the person's review: noise stays out
@@ -297,7 +313,7 @@ def ep3(ctx):
     ctx.commit("Backfill the LOG from git history (reviewed: WIP and typo commits left out)")
 
 
-def ep4(ctx):
+def ep5(ctx):
     slug = "2026-03-17-csv-in-the-cli"
     ctx.at("2026-03-17", "09:00")
     ctx.task_start(slug, "claude")
@@ -338,15 +354,18 @@ class Cli(unittest.TestCase):
 
 EPISODES = [
     {"id": 1, "title": "Install the kit on a branch (additions only)", "run": ep1,
-     "story": "The project already has 21 commits, its own AGENTS.md, a pre-commit hook, Claude settings and a hand-written LOG. The install adds the kit's files on a branch and changes nothing that exists. "
-              "Your LOG already has the right shape, so it is used in place instead of a second one being created."},
+     "story": "The project already has 21 commits, its own AGENTS.md, a pre-commit hook, Claude settings and a hand-written LOG at plan/LOG.md. The install adds the kit's files on a branch and changes "
+              "nothing that exists. The standard LOG name is taken, so the kit says so, leaves your file alone and uses plan/LOG_kit_1.md (recorded in collab.toml, with your file's name under [legacy])."},
     {"id": 2, "title": "Approve the touch points", "run": ep2,
      "story": "Four files the project owns need small additions, so the kit asks first: a marked block in AGENTS.md, one extra line in the pre-commit hook, a hooks entry in the Claude settings, and ignore "
               "rules. You see each as a diff and approve; nothing is applied before that. Your own lines stay exactly as they were."},
-    {"id": 3, "title": "Backfill the LOG from git history", "run": ep3,
-     "story": "Git history becomes draft LOG rows (no model, no tokens): one row per day and area, each labelled as inferred. Days your hand-written log already covers are skipped, an origin row notes that "
-              "the repo began as an import, and you drop the noise (a WIP commit, a typo fix) before accepting. Accepted rows are merged by date; your own rows are untouched."},
-    {"id": 4, "title": "The first task under the kit", "run": ep4,
+    {"id": 3, "title": "Harvest your own LOG into the kit's", "run": ep3,
+     "story": "The kit never reads your hand-kept LOG itself, because it cannot know what your columns mean. An agent reads it and drafts the same events in the kit's shape, each pointing at its line "
+              "in your file (harvested:plan/LOG.md#L9). You review the draft, then accept it. Your file stays exactly as it was. (Here a script plays the agent.)"},
+    {"id": 4, "title": "Backfill the gaps from git history", "run": ep4,
+     "story": "Git history becomes draft LOG rows (no model, no tokens): one row per day and area, each labelled as inferred. Days the harvest already covers are skipped, an origin row notes that "
+              "the repo began as an import, and you drop the noise (a WIP commit, a typo fix) before accepting. Accepted rows are merged by date."},
+    {"id": 5, "title": "The first task under the kit", "run": ep5,
      "story": "From here the project works like the greenfield demos: a declared task, a task doc with the plan first, a LOG row, a queue row and usage tied to the task."},
 ]
 
@@ -360,17 +379,14 @@ def check(out: Path, manifest: dict) -> list:
         bad.append("the project's own tests fail: " + (r.stderr.strip().splitlines() or ["?"])[-1])
     first_log = subprocess.run(["git", "-C", str(out), "show", "main:plan/LOG.md"], capture_output=True, text=True).stdout
     if n >= 1:
-        if (out / "plan" / "collab").exists():
-            bad.append("the kit relocated the LOG instead of using the project's own")
-        hand = [l for l in first_log.splitlines() if l.startswith("| 2026")]
-        now = (out / "plan" / "LOG.md").read_text().splitlines()
-        missing = [l for l in hand if l not in now]
-        if missing:
-            bad.append(f"{len(missing)} hand-written LOG row(s) changed or lost")
+        if not (out / "plan" / "LOG_kit_1.md").exists():
+            bad.append("the kit's own LOG is not at the name it should have picked (plan/LOG_kit_1.md)")
+        if (out / "plan" / "LOG.md").read_text() != first_log:
+            bad.append("the project's own LOG (plan/LOG.md) was changed")
         pre = (out / ".githooks" / "pre-commit").read_text()
         if "python3 -m unittest discover" not in pre:
             bad.append("the project's own pre-commit lines are gone")
-        adoption_end = manifest["episodes"][min(n, 3) - 1]["commits"][-1]          # the last commit of the adoption episodes; later work may change code
+        adoption_end = manifest["episodes"][min(n, 4) - 1]["commits"][-1]          # the last commit of the adoption episodes; later work may change code
         base = subprocess.run(["git", "-C", str(out), "diff", "--name-status", "main", adoption_end], capture_output=True, text=True).stdout
         if "\nD\t" in "\n" + base or "\nM\tshop/" in "\n" + base or "\nM\ttests/" in "\n" + base:
             bad.append("the adoption deleted or changed project source files")
@@ -379,7 +395,12 @@ def check(out: Path, manifest: dict) -> list:
     if n >= 2 and "# tidy_shop: notes for agents" not in (out / "AGENTS.md").read_text():
         bad.append("the project's own AGENTS.md text is gone")
     if n >= 3:
-        text = (out / "plan" / "LOG.md").read_text()
+        kit_log = (out / "plan" / "LOG_kit_1.md").read_text()
+        harvested = [l for l in kit_log.splitlines() if "harvested:plan/LOG.md#L" in l]
+        if len(harvested) != json.loads((Path(__file__).parent / "expected" / "answers.json").read_text())["harvested_rows"]:
+            bad.append(f"expected the harvest to bring in every row of the project's own LOG, found {len(harvested)}")
+    if n >= 4:
+        text = (out / "plan" / "LOG_kit_1.md").read_text()
         want = json.loads((Path(__file__).parent / "expected" / "answers.json").read_text())
         inferred = [l for l in text.splitlines() if "inferred:" in l]
         if len(inferred) != want["inferred_rows"]:

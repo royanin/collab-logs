@@ -384,6 +384,63 @@ class OutsidePage(Served, Outside):
         self.assertIn(str(self.folder), html)
 
 
+class TakenNames(Served, AdoptRepo):
+    """The approval page says which of the project's own files kept their names and what the kit uses instead (and that harvesting is a later, reviewed step)."""
+    def setUp(self):
+        super().setUp()
+        self.put("plan/LOG.md", "| Date | What |\n|---|---|\n| 2026-01-02 | did a thing |\n")
+        self.commit("init")
+        A.install(A.build(self.t))
+        self.assertEqual(A.main(["approvals", "--target", str(self.t)]), 0)
+        self.serve(self.t)
+
+    def test_the_page_names_the_untouched_file_and_the_kits_own(self):
+        _, html, _ = self.get("approvals")
+        self.assertIn("Names already taken", html)
+        self.assertIn("<code>plan/LOG.md</code>", html)
+        self.assertIn("<code>plan/LOG_kit_1.md</code>", html)
+        self.assertIn("step 5b", html)
+
+    def test_no_notice_when_no_name_was_taken(self):
+        self.assertNotIn("Names already taken", self.page_for_clean_repo())
+
+    def page_for_clean_repo(self):
+        import tempfile
+        d = Path(tempfile.mkdtemp()).resolve()
+        for args in (("init", "-q"), ("config", "user.name", "T"), ("config", "user.email", "t@x")):
+            A.git(d, *args)
+        (d / "README.md").write_text("x\n")
+        A.git(d, "add", "-A")
+        A.git(d, "commit", "-q", "-m", "c")
+        A.install(A.build(d))
+        A.main(["approvals", "--target", str(d)])
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.serve(d)
+        return self.get("approvals")[1]
+
+
+class HarvestDrafts(Served, GitRepo):
+    """An agent's harvest of the project's own LOG is a draft file like the backfill's, reviewed on the same page; rows already accepted are not offered again."""
+    def setUp(self):
+        super().setUp()
+        (self.t / "plan/tasks").mkdir(parents=True)
+        (self.t / "plan/LOG.md").write_text(LOG)
+        self.file = self.t / "plan/tasks/2026-03-02_harvest_drafts.md"
+        self.file.write_text("# Harvest drafts\n\n- [ ] | 2026-01-03 | `data` | loaded the january file | harvested:old/LOG.md#L12 |\n"
+                             "- [ ] | 2026-01-04 | `data` | fixed the join | harvested:old/LOG.md#L13 |\n")
+        self.serve(self.t)
+
+    def test_the_page_lists_harvest_files_and_accepting_hides_the_row_afterwards(self):
+        _, html, _ = self.get("drafts")
+        self.assertEqual(html.count('name="inc"'), 2)
+        rows = X.parse_drafts(self.file.read_text(), (self.t / "plan/LOG.md").read_text())
+        rc, _ = B.accept_rows(self.t, [rows[0]["row"]])
+        self.assertEqual(rc, 0)
+        left = X.parse_drafts(self.file.read_text(), (self.t / "plan/LOG.md").read_text())
+        self.assertEqual([r["row"] for r in left], [rows[1]["row"]])
+
+
 class ApprovalList(Served, AdoptRepo):
     def setUp(self):
         super().setUp()

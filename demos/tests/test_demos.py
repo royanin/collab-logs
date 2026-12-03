@@ -205,24 +205,26 @@ class DemoC_Retrofit(Generated):
         self.assertEqual(int(git("rev-list", "--count", "main")), 21)
         self.assertNotIn("collab", git("ls-tree", "-r", "--name-only", "main"))
 
-    def test_the_hand_written_log_is_used_in_place_and_its_rows_are_untouched(self):
+    def test_the_hand_written_log_keeps_its_name_untouched_and_the_kit_uses_another(self):
         out = self.demo("c")
         self.assertFalse((out / "plan" / "collab").exists())
-        before = subprocess.run(["git", "-C", str(out), "show", "main:plan/LOG.md"], capture_output=True, text=True).stdout.splitlines()
-        now = (out / "plan" / "LOG.md").read_text().splitlines()
-        self.assertTrue(all(l in now for l in before))
-        self.assertIn("collab.toml", subprocess.run(["git", "-C", str(out), "ls-files"], capture_output=True, text=True).stdout)
+        before = subprocess.run(["git", "-C", str(out), "show", "main:plan/LOG.md"], capture_output=True, text=True).stdout
+        self.assertEqual((out / "plan" / "LOG.md").read_text(), before)
+        toml = (out / "collab.toml").read_text()
+        self.assertIn('log = "plan/LOG_kit_1.md"', toml)
+        self.assertIn('log = "plan/LOG.md"', toml.split("[legacy]")[1])
+        self.assertIn("plan/LOG_kit_1.md", (out / "AGENTS.md").read_text())
         self.assertNotIn("plan/LOG.md", (out / "docs/collab/MANIFEST").read_text())
 
-    def test_the_backfill_skips_logged_days_adds_an_origin_row_leaves_out_the_kits_own_commits_and_drops_what_the_reviewer_dropped(self):
-        text = (self.demo("c") / "plan" / "LOG.md").read_text()
-        inferred = [l for l in text.splitlines() if "inferred:" in l]
-        self.assertEqual(len(inferred), 12)
-        self.assertEqual(sum("#origin" in l for l in inferred), 1)
-        for gone in ("WIP export", "typo in README", "Install collab kit", "Apply the approved touch points"):
-            self.assertFalse(any(gone in l for l in inferred), gone)
-        days = [l.split("|")[1].strip() for l in text.splitlines() if l.startswith("| 2026")]
-        self.assertEqual(days, sorted(days))
+    def test_the_harvest_brings_in_every_row_of_the_own_log_with_a_pointer_to_its_line(self):
+        out = self.demo("c")
+        own = (out / "plan" / "LOG.md").read_text().splitlines()
+        rows = [l for l in (out / "plan" / "LOG_kit_1.md").read_text().splitlines() if "harvested:plan/LOG.md#L" in l]
+        self.assertEqual(len(rows), 8)
+        for r in rows:
+            n = int(r.rsplit("#L", 1)[1].split()[0])
+            self.assertIn(r.split("|")[3].strip(), own[n - 1])                    # the row's text is on the line it points at
+        self.assertIn('harvested = ["log"]', (out / "collab.toml").read_text())
 
     def test_the_projects_own_lines_survive_in_the_touched_files(self):
         out = self.demo("c")
@@ -232,7 +234,7 @@ class DemoC_Retrofit(Generated):
         self.assertIn("compileall", (out / ".claude/settings.json").read_text())
 
     def test_a_partial_replay_passes_check_demo_too(self):
-        for n in (1, 2, 3):
+        for n in (1, 2, 3, 4):
             out = M.make("c", TMP / f"c-at-{n}", at_episode=n)
             self.assertEqual(M.check(out), [], n)
 
@@ -240,7 +242,7 @@ class DemoC_Retrofit(Generated):
         out = M.make("c", TMP / "c-tamper")
         log = out / "plan" / "LOG.md"
         log.write_text(log.read_text().replace("Added export_csv; starting to keep this log by hand", "edited"))
-        self.assertTrue(any("hand-written LOG row" in b for b in M.check(out)))
+        self.assertTrue(any("project's own LOG" in b for b in M.check(out)))
 
 
 @unittest.skipUnless(os.environ.get("COLLAB_SLOW"), "set COLLAB_SLOW=1 to run the extractability dry run (it runs the whole kit test suite)")
