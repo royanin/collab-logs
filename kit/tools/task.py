@@ -4,6 +4,7 @@
     python3 tools/task.py start <slug> [--agent any|claude|codex] [--no-doc]   # work on <slug> from now on
     python3 tools/task.py end   [--agent ...]                                  # back to 'unassigned'
     python3 tools/task.py status
+    python3 tools/task.py hint [--agent claude]     # one line if the current user has no active task (used by the SessionStart hook)
 
 The slug is the join key: put `task:<slug>` in the pointer cell of the LOG row for that work. A task may span many
 sessions, users and agents; a session may hold many tasks (usage is attributed per API request, by timestamp).
@@ -43,6 +44,19 @@ def create_task_doc(slug: str, user: str, agent: str, today: str) -> str:
     return f"created task doc {path.relative_to(C.ROOT)} (status: planned): write the plan before the work"
 
 
+def hint(me: str, agent: str) -> int:
+    """Print one line when `me` has no active task for `agent` (and `[tasks] nudge` is on); print nothing otherwise. Always exit 0."""
+    if not C.CFG["tasks"].get("nudge", True):
+        return 0
+    if C.task_at(C.load_events(me), datetime.now(timezone.utc), agent) != C.UNASSIGNED:
+        return 0
+    kit = Path(__file__).resolve().parent.name
+    print(f"collab: no task is active for {me}, so usage from this session lands under 'unassigned'. If the session will change files, "
+          f"start one first: python3 {kit}/task.py start <yyyy-mm-dd-name> --agent {agent} (it opens the task doc: write the plan there). "
+          "Skip it for read-only questions.")
+    return 0
+
+
 def main(argv=None) -> int:
     agents = ["any"] + list(C.CFG["agents"]["enabled"])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -50,6 +64,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("start"); s.add_argument("slug"); s.add_argument("--agent", default="any"); s.add_argument("--no-doc", action="store_true")
     e = sub.add_parser("end"); e.add_argument("--agent", default="any")
     sub.add_parser("status")
+    h = sub.add_parser("hint"); h.add_argument("--agent", default="claude")
     a = ap.parse_args(argv)
     me = C.git_user()
     if a.cmd == "status":
@@ -57,6 +72,8 @@ def main(argv=None) -> int:
         now = datetime.now(timezone.utc)
         print(f"{me}: " + ", ".join(f"{g} -> {C.task_at(ev, now, g)}" for g in agents[1:]))
         return 0
+    if a.cmd == "hint":
+        return hint(me, a.agent)
     if a.agent not in agents:
         ap.error("--agent must be one of: " + ", ".join(agents))
     if a.cmd == "start" and not C.SLUG.match(a.slug):

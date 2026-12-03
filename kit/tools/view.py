@@ -479,7 +479,7 @@ def page_index(data: Data, L: Links) -> str:
     if data.hook_errors:
         notes.append(("bad", f"{len(data.hook_errors)} hook error(s) recorded in <code>.collab/hook_errors.log</code>; last: <code>{esc(data.hook_errors[-1][:200])}</code>. Run <code>doctor.py</code>."))
     if t["api_calls"] and share >= 20:
-        notes.append(("warn", f"{share:.0f}% of recorded API calls are <code>unassigned</code> (no task was started). <a href=\"{esc(L.page('usage', by='task_id'))}\">See usage by task</a>."))
+        notes.append(("warn", f"{share:.0f}% of recorded API calls are <code>unassigned</code> (no task was started). <a href=\"{esc(L.page('usage', by='session_id', only='unassigned'))}\">See the unassigned sessions</a>."))
     inferred = sum(1 for r in data.log if r["inferred"])
     if inferred:
         notes.append(("warn", f"{inferred} of {len(data.log)} LOG rows are <code>inferred</code> (reconstructed, not yet confirmed by a person)."))
@@ -609,8 +609,8 @@ def page_queue(data: Data, L: Links) -> str:
 
 def page_usage(data: Data, L: Links, q: dict) -> str:
     by = q.get("by") if q.get("by") in GROUPS else "task_id"
-    since = q.get("since", "")
-    rows = [r for r in data.usage if not since or r.get("date", "") >= since]
+    since, only = q.get("since", ""), q.get("only", "")
+    rows = [r for r in data.usage if (not since or r.get("date", "") >= since) and (not only or r.get("task_id") == only)]
     groups: dict = {}
     for r in rows:
         groups.setdefault(r.get(by, "") or "(blank)", []).append(r)
@@ -618,14 +618,19 @@ def page_usage(data: Data, L: Links, q: dict) -> str:
     mx = max((s["output"] for _, s, _ in items), default=0) or 1
     trows = []
     for k, s, _ in items:
-        label = task_link(k, L, data) if by == "task_id" else esc(k)
+        first = groups[k][0]
+        label = (task_link(k, L, data) if by == "task_id" else
+                 f'<code>{esc(k[:8])}</code> {esc(first.get("agent", ""))}, {esc(first.get("date", ""))}' if by == "session_id" else esc(k))
         trows.append([label, fmt(s["api_calls"]), fmt(s["input_uncached"]), fmt(s["cache_read"]), fmt(s["cache_write"]), fmt(s["output"]),
                       f'<span class="bar" style="width:{max(2, int(80 * s["output"] / mx))}px" title="output tokens"></span>', f'{s["hit"]:.0f}%'])
     tot = sums(rows)
     switch = " ".join(f'<a href="{esc(L.page("usage", by=g))}">{GROUP_LABEL[g]}</a>' if g != by else f"<b>{GROUP_LABEL[g]}</b>" for g in GROUPS[:6])
     if L.export:
         switch = ""
-    b = [f"<h1>Usage</h1><p class=sub>Counts only, from {len({r['_file'] for r in data.usage})} ledger file(s); {len(rows)} session-slices. "
+    flt = (f'<p class="note">Showing only usage with task <code>{esc(only)}</code>. <a href="{esc(L.page("usage"))}">Show all</a>. '
+           + (f"To stop new usage landing here, start a task before the work: <code>python3 {Path(__file__).resolve().parent.name}/task.py start &lt;yyyy-mm-dd-name&gt;</code>."
+              if only == "unassigned" else "") + "</p>") if only else ""
+    b = [flt, f"<h1>Usage</h1><p class=sub>Counts only, from {len({r['_file'] for r in data.usage})} ledger file(s); {len(rows)} session-slices. "
          f"Cache hit = cache read / (uncached + cache read + cache write).</p>",
          f'<p>Group by: {switch or GROUP_LABEL[by]}</p>']
     b.append(table([GROUP_LABEL[by], "calls", "uncached in", "cache read", "cache write", "output", "", "hit"], trows, (1, 2, 3, 4, 5, 7)))

@@ -1,0 +1,24 @@
+# Open work
+
+The queue: what is still open, in priority order. Update the row your work changes **in the same commit**.
+A row says what is open and what the next step is; the history of it is in the LOG and the task doc.
+
+Re-measure a row's claim before acting on it: rows go stale.
+
+| ID | Item | Status | Next step | Task doc |
+|---|---|---|---|---|
+| A1 | Viewer: table-only queue view, usage over time, real-browser check of search box and `--open` | open | build table view; test | `plan/review/2026-12-02-build-backlog.md` |
+| A2 | Backfill drafts: R3 truncation, R4 area mapping, R6 clustering; U6 task pointers on review | open | design in DESIGN 10.2 | `docs/notes/2026-12-02_rehearsal2.md` |
+| A3 | Rehearsal gaps: interactive session, Python 3.9 live hooks, repo with real history | open | needs a person to run interactive | `docs/notes/2026-12-02_rehearsal2.md` |
+| B1 | `init` (greenfield), `upgrade`, `remove`, `join` | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| B2 | Step 4 automatic check; `collab status` drift report; CI job template | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| C1 | Per-user task journal (Q8) | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| C2 | LOG lint: date order, row length | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| C3 | Private window and `forget` | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| C4 | `doctor`: warn when transcripts near expiry; merge usage_ledger_design into DESIGN 6.1-6.5 | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| D1 | Guardrails Z1, Z2, Z4, Z5, Z7 (Z6 extractability dry run last) | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| D2 | `make_demo`, demo A, demo B with answer keys and `check_demo`; transcript contract tests | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| E1 | Owner decisions: second adopter, extraction tool, macOS/Linux only, counts-only default, UTC vs local, sample repo, naming/license/hosting, review/ vs tasks/ | blocked: owner | owner answers | `docs/DESIGN.md` section 14 |
+| F1 | Untracked conversation export in docs/notes: commit, ignore or delete? | blocked: owner | owner answers |  |
+| Z0 | Unassigned-usage nudge (U5) | done 2026-12-02 |  | `kit/tools/task.py` |

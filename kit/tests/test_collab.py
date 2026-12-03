@@ -426,13 +426,44 @@ class Hooks(unittest.TestCase):
         self.assertIn("failing could not run", r.stderr)
         self.assertRegex(self.errlog()[0], r"failing\trc=3 oops")
 
+    def nudge(self, on: bool):
+        (self.root / "collab.toml").write_text(f"[tasks]\nnudge = {'true' if on else 'false'}\n")
+
     def test_session_notice_is_silent_when_clean_and_valid_json_when_not(self):
         hook = ".claude/hooks/session_notice.sh"
+        self.nudge(False)
         self.assertEqual(self.sh(hook).stdout, "")
         self.sh(f"{self.root}/.claude/hooks/run_guarded.sh t sh -c \'echo \"bad \\\"quote\\\"\" >&2; exit 1\'")
         out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]
         self.assertEqual(out["hookEventName"], "SessionStart")
         self.assertIn("1 hook error(s)", out["additionalContext"])
+        self.assertNotIn("no task is active", out["additionalContext"])
+
+    def test_session_hint_appears_without_an_active_task_and_stops_once_one_starts(self):
+        hook = ".claude/hooks/session_notice.sh"
+        self.nudge(True)
+        out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("no task is active for t", out)
+        self.assertIn("python3 tools/task.py start <yyyy-mm-dd-name> --agent claude", out)
+        self.sh("python3 tools/task.py start 2026-01-01-demo --no-doc")
+        self.assertEqual(self.sh(hook).stdout, "")
+        self.sh("python3 tools/task.py end")
+        self.assertIn("no task is active", self.sh(hook).stdout)
+
+    def test_session_hint_can_be_switched_off_and_joins_an_error_notice(self):
+        hook = ".claude/hooks/session_notice.sh"
+        self.nudge(False)
+        self.assertEqual(self.sh(hook).stdout, "")
+        self.nudge(True)
+        self.sh(f"{self.root}/.claude/hooks/run_guarded.sh t sh -c \'echo boom >&2; exit 1\'")
+        out = _json.loads(self.sh(hook).stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("hook error(s)", out)
+        self.assertIn("no task is active", out)
+
+    def test_a_task_hint_that_cannot_run_is_logged_not_silent(self):
+        self.nudge(True)
+        self.sh(".claude/hooks/session_notice.sh", broken=True)
+        self.assertRegex((self.root / ".collab/hook_errors.log").read_text(), r"task-hint\trc=1")
 
 
 if __name__ == "__main__":

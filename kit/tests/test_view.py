@@ -156,6 +156,14 @@ class Pages(Proj):
         self.assertIn("in-progress", page)
         self.assertIn("inferred", page)
 
+    def test_unassigned_sessions_view_and_overview_link(self):
+        page = V.page_usage(self.data, self.L, {"by": "session_id", "only": "unassigned"})
+        self.assertIn("Showing only usage with task", page)
+        self.assertIn("S2"[:8], page)
+        self.assertNotIn("S1"[:8] + "</code>", page)               # the assigned session is filtered out
+        self.assertIn("task.py start", page)
+        self.assertIn("/usage?by=session_id&amp;only=unassigned", V.page_index(self.data, self.L))
+
     def test_usage_grouping_and_unknown_group_falls_back(self):
         self.assertIn("claude", V.page_usage(self.data, self.L, {"by": "agent"}))
         self.assertIn(">task<", V.page_usage(self.data, self.L, {"by": "nonsense; drop"}))

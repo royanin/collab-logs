@@ -21,6 +21,7 @@ command = ""                       # alternative: a shell command; exit 0 = "a w
 
 [tasks]
 template = "docs/collab/task_doc.template.md"
+nudge = true                       # at the start of a Claude session, remind the agent to start a task when none is active
 
 [inventory]                        # sample material: never read it to classify docs or rebuild history
 ignore = ["**/templates/**", "**/examples/**", "demos/**"]

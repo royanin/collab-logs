@@ -1,0 +1,19 @@
+---
+task: 2026-12-02-build-backlog
+status: in-progress
+owner: Anindya Roy
+queue: A1 A2 A3 B1 B2 B3 C1 C2 C3 C4 D1 D2
+opened: 2026-12-02
+---
+# Build backlog after rehearsal 2 (groups A to D)
+
+## Goal and success criteria
+*(written 2026-12-02, after the owner approved working through the list)* Work through the open tasks in groups A to D of the list given on 2026-12-02,
+leaving E (owner decisions) alone. Each chunk: built with tests on Python 3.9 and 3.12, committed locally (never pushed), a LOG row, and a line here.
+
+## Plan
+Order: nudge (done) -> C (journal Q8, LOG lint, doctor expiry warning, doc merge, private window and `forget`) -> A (viewer follow-ups, backfill drafts) -> B (init,
+upgrade, remove, join, status) -> D (guardrails, make_demo, demos). Stop and say so when a task needs the owner (interactive sessions, decisions).
+
+## Log of work
+- 2026-12-02: nudge done: `task.py hint`, SessionStart hint, `[tasks] nudge`, viewer "unassigned sessions" view. 102 tests.

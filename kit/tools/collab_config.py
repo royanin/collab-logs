@@ -30,7 +30,7 @@ DEFAULTS: dict = {
     # A "production write" is anything that makes a LOG row mandatory for today. Patterns are relative to the project
     # root, may contain {today} (YYYY-MM-DD), and may point outside it. `command` (exit 0 = a write happened) is an alternative.
     "production_write": {"globs": [], "command": ""},
-    "tasks": {"template": "docs/collab/task_doc.template.md"},
+    "tasks": {"template": "docs/collab/task_doc.template.md", "nudge": True},
     # Paths that are samples, not this project's records: never read them to classify docs or rebuild history.
     "inventory": {"ignore": ["**/templates/**", "**/examples/**", "demos/**"]},
     "agents": {"enabled": ["claude", "codex"]},
