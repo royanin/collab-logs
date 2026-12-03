@@ -19,3 +19,4 @@ upgrade, remove, join, status) -> D (guardrails, make_demo, demos). Stop and say
 - 2026-12-02: nudge done: `task.py hint`, SessionStart hint, `[tasks] nudge`, viewer "unassigned sessions" view. 102 tests.
 - 2026-12-02: C1 done: `usage_common.tasks_file/journal_files`, `task.py split-journal`, pre-commit and snippet updated; old shared file still read. 6 tests.
 - 2026-12-02: C2 done: `lint_log.py` (shape, length, date order), staged-only mode in pre-commit, checked on this repo's own LOG (it caught 5 of my rows over 150). 6 tests; suite 114 on 3.9 and 3.12.
+- 2026-12-02: C4 done: `doctor` checks transcript expiry (`usage.expiry_warn_days`, default 20) and LOG lint; old ledger note merged into DESIGN 6.9 (and 6.1, 6.6), original kept with a banner. 116 tests.

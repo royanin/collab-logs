@@ -272,9 +272,11 @@ LOG check becomes advisory.
 
 ## 6. Components
 
-### 6.1 Task journal (`plan/usage/tasks.jsonl`, committed)
-Append-only JSON lines `{ts, event: start|end, task, agent: any|claude|codex, git_user, os_user}`.
-`collab task start <slug>` / `end` / `status`. Slug `^[a-z0-9][a-z0-9._-]*$`. The latest event at or before a call's
+### 6.1 Task journal (`plan/usage/tasks_<user>.jsonl`, committed; one file per person, Q8)
+Append-only JSON lines `{ts, event: start|end, task, agent: any|claude|codex, git_user, os_user}`. Two people never append to the same file, so there are no
+merge conflicts; every reader takes all `tasks_*.jsonl` (and the old shared `tasks.jsonl` if it exists; `task.py split-journal` migrates it once).
+`task.py start <slug>` / `end` / `status` / `hint`. `hint` prints one line when the current person has no active task; the Claude SessionStart hook shows it
+(`[tasks] nudge = false` turns it off), so work is not silently recorded as `unassigned`; the viewer lists unassigned sessions. Slug `^[a-z0-9][a-z0-9._-]*$`. The latest event at or before a call's
 timestamp for that agent (or `any`) decides the call's task; an `end` event means `unassigned`.
 
 ### 6.2 Ledger (`plan/usage/<yyyy-mm>_<git user>.csv`, committed)
@@ -321,10 +323,12 @@ launched in a parent folder spanning several repos are undercounted by design.
   then stages `plan/usage/*.csv` and `tasks.jsonl`.
 - Codex has no equivalent hook today; if it gains one, the adapter just calls the same command.
 
-### 6.6 LOG check (agent-neutral)
+### 6.6 LOG check and lint (agent-neutral)
 `collab check` exits non-zero if `[production_write]` shows a write today and `plan/LOG.md` has no `^| <today> ` row.
 The Claude `Stop` hook turns that into a one-time block; the pre-commit hook only warns (and blocks after the
-adoption soft-landing period). `collab lint` checks row shape and size, and that every pointer resolves.
+adoption soft-landing period). `lint_log.py` checks row shape (four cells, a valid date, a range such as `2026-09-08/09` is allowed), length
+(`log.row_max_chars`), area and pointer present, and date order. The pre-commit hook runs it on **the rows the commit adds** (old rows are not judged again),
+warning or blocking by `log.enforce`; `doctor` reports the whole file. That every pointer resolves is not checked yet.
 
 ### 6.7 Task docs (the "fact files")
 
@@ -374,6 +378,26 @@ How failures are made visible instead of silent:
   silent default.
 Still to do: `doctor` is not yet run by an installer step, and Codex has no equivalent of the SessionStart notice (it relies on the
 AGENTS block line "if a hook says could not run, run doctor").
+
+### 6.9 Ledger decisions, verified facts and known limits (merged 2026-12-02 from `usage_ledger_design.md`)
+**Decisions.** A sidecar, not LOG columns: the LOG stays one short row per unit of work and its pointer cell carries `task:<slug>`. Attribution is per API call by
+timestamp, so one session can hold many tasks and one task can span sessions, people and agents; a journal event with `--agent` applies to that agent only. Identity is
+`git config user.name` plus the OS user; no account ids, no prompt or tool content. No dollar cost is stored (model and effort are recorded instead).
+
+**Verified against real transcripts.** Claude logs one request several times while streaming: keep the last record per `requestId` (a naive sum overstated
+output about 2x). Codex can report a call twice with an unchanged cumulative total; the sum of per-call `last_token_usage` equals the final cumulative total exactly;
+`total_tokens = input + output`, so reasoning tokens are inside output, and `cached_input_tokens` is a subset of `input_tokens`. A second run records nothing new and
+the file hash is stable.
+
+**Scope (which sessions count).** The ledger lives inside the repo, so another repo or clone keeps its own. A session counts only if it was launched inside the repo (the
+cwd recorded in the transcript, both agents); a session launched elsewhere is never counted even if it later visits the repo, and the reverse. Claude's project folder name is
+a lossy encoding (non-alphanumerics become `-`), so the sweep matches by name prefix and then confirms by cwd, which also finds sessions launched in a subdirectory or
+worktree. Sessions launched in a parent folder that spans several repos are undercounted by design (Q12 covers importing them by choice).
+
+**Known limits.** `cache_write_input_tokens` is treated as additive for Codex (always 0 in the sample). Codex has no hook, so its sessions are recorded at the next commit,
+and transcript retention could drop old ones first (`doctor` warns when an unrecorded transcript is `usage.expiry_warn_days` old). Subagent (sidechain) usage counts only if it
+appears in the main transcript file. `active_s` is a lower bound of working time, not billing time. The pre-commit hook is per-clone config: a clone without it still gets the
+Claude hooks but not the sweep.
 
 ## 7. Privacy: session-specific opt-out (scope: the framework only)
 

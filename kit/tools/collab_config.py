@@ -34,6 +34,7 @@ DEFAULTS: dict = {
     # Paths that are samples, not this project's records: never read them to classify docs or rebuild history.
     "inventory": {"ignore": ["**/templates/**", "**/examples/**", "demos/**"]},
     "agents": {"enabled": ["claude", "codex"]},
+    "usage": {"expiry_warn_days": 20},      # doctor warns when an unrecorded transcript is this old (agents may delete theirs after about 30 days)
 }
 
 

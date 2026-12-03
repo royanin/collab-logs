@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
@@ -85,6 +86,29 @@ def checks(root: Path) -> list:
     for agent, p in (("claude", Path.home() / ".claude" / "projects"), ("codex", Path.home() / ".codex" / "sessions")):
         if agent in cfg["agents"]["enabled"]:
             add("OK" if p.is_dir() else "WARN", f"{agent} transcripts", str(p) + ("" if p.is_dir() else " not found: nothing to record yet"))
+    # 7b. transcripts not yet recorded that are getting old (agents delete their transcripts after a while)
+    try:
+        import usage_ledger as L
+        warn = int(cfg.get("usage", {}).get("expiry_warn_days", 20))
+        now = time.time()
+        aged = sorted(((now - p.stat().st_mtime) / 86400, a) for a, p in L.sweep_paths(L.watermarks()))
+        old = [x for x in aged if x[0] >= warn]
+        if old:
+            add("WARN", "transcript expiry", f"{len(old)} unrecorded transcript(s) are {old[-1][0]:.0f} days old or more (agents may delete theirs after "
+                f"about 30 days); record them now: python3 {KIT.name}/usage_ledger.py record --sweep")
+        else:
+            add("OK", "transcript expiry", f"{len(aged)} unrecorded transcript(s), none older than {warn} days")
+    except Exception as e:                    # noqa: BLE001
+        add("WARN", "transcript expiry", f"could not check: {e}")
+    # 7c. the LOG itself
+    try:
+        import lint_log
+        log = root / cfg["records"]["log"]
+        if log.is_file():
+            probs = lint_log.lint(log.read_text().splitlines(), int(cfg["log"]["row_max_chars"]))
+            add("WARN" if probs else "OK", "LOG lint", f"{len(probs)} problem(s); first: line {probs[0][0]}: {probs[0][1]}" if probs else "rows are well-formed")
+    except Exception as e:                    # noqa: BLE001
+        add("WARN", "LOG lint", f"could not check: {e}")
     # 8. kit-owned files edited by hand
     man = root / "docs" / "collab" / "MANIFEST"
     if man.exists():

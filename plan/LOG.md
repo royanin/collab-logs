@@ -38,3 +38,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `kit` | Unassigned-usage nudge: SessionStart hint and viewer link to unassigned sessions | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | Q8 done: per-person task journals, split-journal migration | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | LOG lint (row shape, length, date order) in pre-commit, warn-only | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | doctor: transcript expiry and LOG lint checks; ledger note merged into DESIGN 6.9 | task:2026-12-02-build-backlog |

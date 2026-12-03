@@ -321,6 +321,25 @@ class Doctor(Project):
         lv = self.levels()
         self.assertEqual((lv["ledger path"], lv["hook errors"]), ("FAIL", "WARN"))
 
+    def test_old_unrecorded_transcripts_are_flagged_and_recent_ones_are_not(self):
+        L.CLAUDE_HOME, L.CODEX_HOME = self.d / "claude", self.d / "codex"
+        folder = L.CLAUDE_HOME / re.sub(r"[^A-Za-z0-9]", "-", str(self.root))
+        folder.mkdir(parents=True)
+        p = folder / "s.jsonl"
+        _w(p, [{"type": "user", "cwd": str(self.root)}, _claude("2026-01-01T10:00:00.000Z", "r1", 1)])
+        self.assertEqual(self.levels()["transcript expiry"], "OK")
+        old = __import__("time").time() - 25 * 86400
+        os.utime(p, (old, old))
+        self.assertEqual(self.levels()["transcript expiry"], "WARN")
+        self.assertIn("record --sweep", [d for lv, n, d in D.checks(self.root) if n == "transcript expiry"][0])
+
+    def test_log_lint_is_reported(self):
+        (self.root / "plan").mkdir()
+        (self.root / "plan/LOG.md").write_text("| Date | Area | What | Pointer |\n|---|---|---|---|\n| 2026-01-01 | `a` | ok | p |\n")
+        self.assertEqual(self.levels()["LOG lint"], "OK")
+        (self.root / "plan/LOG.md").write_text((self.root / "plan/LOG.md").read_text() + "| 2026-01-02 | `a` | " + "x" * 200 + " | p |\n")
+        self.assertEqual(self.levels()["LOG lint"], "WARN")
+
     def test_bad_config_is_a_fail(self):
         (self.root / "collab.toml").write_text("not = valid = toml ===\n")
         self.assertEqual(self.levels()["collab.toml"], "FAIL")

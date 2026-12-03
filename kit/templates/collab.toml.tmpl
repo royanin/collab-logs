@@ -26,5 +26,8 @@ nudge = true                       # at the start of a Claude session, remind th
 [inventory]                        # sample material: never read it to classify docs or rebuild history
 ignore = ["**/templates/**", "**/examples/**", "demos/**"]
 
+[usage]
+expiry_warn_days = 20              # doctor warns when an unrecorded agent transcript is this many days old
+
 [agents]
 enabled = ["claude", "codex"]
