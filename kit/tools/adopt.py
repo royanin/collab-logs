@@ -7,6 +7,11 @@
     python3 kit/tools/adopt.py approvals --target DIR                     # step 3: the one numbered approval list (nothing applied)
     python3 kit/tools/adopt.py apply     --target DIR --approve all|1.1,hooks [--base REV]   # after the person answers the list
     python3 kit/tools/adopt.py check     --target DIR --base REV          # the additions-only check (11.1 rule 2)
+    python3 kit/tools/adopt.py init      --target DIR                     # greenfield: install, apply everything, no questions (11.6)
+    python3 kit/tools/adopt.py upgrade   --target DIR [--dry-run]         # replace unedited kit files; edited ones get a .new beside them
+    python3 kit/tools/adopt.py remove    --target DIR [--yes]             # take the kit out via the manifest; lists only without --yes
+    python3 kit/tools/adopt.py join      --target DIR                     # a teammate's clone of an adopted repo: hooks path, identity, what is recorded
+    python3 kit/tools/adopt.py prove     --target DIR [--agents claude,codex]   # step 4: start each agent fresh and check it learned the protocol
 
 The installer never overwrites: a file it would create that already exists is either identical (skipped), a record file (relocated
 and recorded in collab.toml), or a conflict (the whole install stops before writing anything). Touch points (AGENTS.md and CLAUDE.md
@@ -35,7 +40,7 @@ KIT = HERE.parent                          # kit/
 BLOCK_RE = re.compile(r"<!-- collab:begin.*?<!-- collab:end -->\n?", re.S)
 INSTALL_KEYS = ("project", "adoption_status")      # other {{ }} (task, user, date) are filled later by task.py; leave them
 DEFAULT_KITDIR = "collab"
-CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "lint_log.py", "backfill.py", "doctor.py", "view.py"]
+CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "lint_log.py", "backfill.py", "status.py", "doctor.py", "view.py"]
 DOC_EXT = (".md", ".txt", ".rst")
 
 
@@ -167,6 +172,8 @@ class Plan:
         self.proposals: list = []           # touch points: {"path", "why", "kind", "new" (text), "old" (text or None)}
         self.skipped: list = []             # (dest, reason) identical already present
         self.conflicts: list = []           # (dest, reason)
+        self.desired: dict = {}             # every kit-owned file's intended content, whatever is on disk (used by upgrade)
+        self.block: str = ""                # the rendered kit block for AGENTS.md
 
 
 def rewrite(text: str, p: Plan) -> str:
@@ -194,6 +201,7 @@ def read_tmpl(name: str, p: Plan) -> str:
 
 def add_write(p: Plan, rel: str, data: bytes, mode: int = 0o644, kind: str = "owned"):
     dest = p.target / rel
+    p.desired[rel] = (data, mode)
     if dest.exists():
         if dest.is_file() and dest.read_bytes() == data:
             p.skipped.append((rel, "identical"))
@@ -217,15 +225,21 @@ def relocate(p: Plan, key: str, rel: str) -> str:
     return alt
 
 
-def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status: str = "in-progress") -> Plan:
+def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status: str = "in-progress", with_ci: bool = False) -> Plan:
     p = Plan(target, kitdir, project or target.name, status)
     kd = target / kitdir
     foreign = kd.exists() and not (kd / "collab_config.py").exists() and any(c.name != "__pycache__" for c in kd.iterdir())
     if foreign:                    # an empty folder, or one holding only bytecode caches, is not in the way
         alt = "collabkit"
         p.conflicts.append((kitdir + "/", f"a folder with that name exists and is not the kit; use --kitdir {alt}"))
-    for key in ("log", "queue"):
-        p.records[key] = relocate(p, key, p.records[key])
+    if (target / "collab.toml").is_file():
+        try:
+            p.records.update({k: v for k, v in K.load(target)["records"].items() if k in p.records})
+        except Exception:                      # noqa: BLE001  a broken collab.toml is reported by doctor; fall back to the defaults
+            pass
+    else:
+        for key in ("log", "queue"):
+            p.records[key] = relocate(p, key, p.records[key])
     # code, hooks
     for name in CODE:
         add_write(p, f"{kitdir}/{name}", rewrite((HERE / name).read_text(), p).encode(), 0o755 if name == "doctor.py" else 0o644)
@@ -243,8 +257,11 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     add_write(p, p.records["log"], read_tmpl("LOG.md.tmpl", p).encode())
     add_write(p, p.records["queue"], read_tmpl("open_work_next.md.tmpl", p).encode())
     add_write(p, f"{p.records['reviews']}/.gitkeep", b"")
+    if with_ci or ".github/workflows/collab.yml" in read_manifest(target)[0]:
+        add_write(p, ".github/workflows/collab.yml", read_tmpl("collab_ci.yml.tmpl", p).encode())
     # touch points: create when absent, propose when present
     block = read_tmpl("agents_block.md.tmpl", p)
+    p.block = block
     for rel, text in (("AGENTS.md", read_tmpl("agents_project.md.tmpl", p).rstrip("\n") + "\n\n" + block),
                       ("CLAUDE.md", read_tmpl("CLAUDE.md.tmpl", p))):
         dest = target / rel
@@ -272,8 +289,11 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     pre_new = rewrite((KIT / "githooks" / "pre-commit").read_text(), p)
     if not pre.exists():
         p.writes[".githooks/pre-commit"] = (pre_new.encode(), 0o755)
-    elif pre.read_text() != pre_new:
-        add_write(p, ".githooks/collab-pre-commit", pre_new.encode(), 0o755)      # ours, beside theirs
+        p.desired[".githooks/pre-commit"] = (pre_new.encode(), 0o755)
+    elif pre.read_text() == pre_new or ".githooks/pre-commit" in owned_by_kit(target):
+        p.desired[".githooks/pre-commit"] = (pre_new.encode(), 0o755)          # ours, from an earlier install
+    else:
+        add_write(p, ".githooks/collab-pre-commit", pre_new.encode(), 0o755)      # the project's hook is theirs: ours sits beside it
         old = pre.read_text()
         call = '"$(git rev-parse --show-toplevel)/.githooks/collab-pre-commit" || exit $?'
         if call not in old:
@@ -487,6 +507,236 @@ def apply_approved(target: Path, p: Plan, approve: str, who: str, when: str) -> 
     return 0, msgs, applied
 
 
+# ---------------------------------------------------------------- init, upgrade, remove, join, prove
+PROJECT_OWNED = {"collab.toml", "docs/collab/task_doc.template.md", ".claude/settings.json", "AGENTS.md", "CLAUDE.md"}
+
+
+def sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def read_manifest(target: Path) -> tuple:
+    files, block = {}, ""
+    man = target / "docs" / "collab" / "MANIFEST"
+    for line in (man.read_text().splitlines() if man.exists() else []):
+        h, _, f = line.partition("  ")
+        if f == "AGENTS.md#collab-block":
+            block = h
+        elif f:
+            files[f] = h
+    return files, block
+
+
+def write_manifest(target: Path, files: dict, block: str) -> None:
+    lines = [f"{h}  {f}" for f, h in sorted(files.items())] + ([f"{block}  AGENTS.md#collab-block"] if block else [])
+    (target / "docs" / "collab" / "MANIFEST").write_text("\n".join(lines) + "\n")
+
+
+def installed_state(target: Path) -> tuple:
+    """(kit dir, project name, adoption status) of an installed project, from its manifest, collab.toml and AGENTS.md."""
+    files, _ = read_manifest(target)
+    kitdir = next((f.rsplit("/", 1)[0] for f in files if f.endswith("/collab_config.py")), DEFAULT_KITDIR)
+    try:
+        project = K.load(target).get("project") or target.name
+    except Exception:                          # noqa: BLE001
+        project = target.name
+    agents = target / "AGENTS.md"
+    m = re.search(r"Adoption status: \*\*([\w-]+)\*\*", agents.read_text()) if agents.exists() else None
+    return kitdir, project, (m.group(1) if m else "in-progress")
+
+
+def init_greenfield(target: Path, kitdir: str, project: str) -> int:
+    """Greenfield: no questions (11.6). Install, write the approval list for the record, apply every proposal, set the hooks path."""
+    if git(target, "rev-parse", "--is-inside-work-tree").returncode != 0:
+        subprocess.run(["git", "-C", str(target), "init", "-q"], check=True)
+    p = build(target, kitdir, project, "in-progress")
+    rc = install(p)
+    print(report(p))
+    if rc:
+        return rc
+    p = build(target, kitdir, project, "in-progress")                    # now that the files exist, the proposals are the touch points only
+    md = target / "docs" / "collab" / "adoption_approvals.md"
+    if not md.exists():
+        md.parent.mkdir(parents=True, exist_ok=True)
+        md.write_text(approvals_md(target, p, inventory(target)))
+    who = git(target, "config", "user.name").stdout.strip() or os.environ.get("USER", "unknown")
+    rc, msgs, _ = apply_approved(target, p, "all", f"{who} (greenfield: applied by default)", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
+    print("\n".join(msgs))
+    return rc
+
+
+def upgrade(target: Path, dry: bool = False) -> tuple:
+    """Replace kit-owned files that are unchanged since install; never overwrite an edited one (the new version goes to `<name>.new`)."""
+    files, blockh = read_manifest(target)
+    if not files:
+        return 1, ["not installed here: there is no docs/collab/MANIFEST"]
+    kitdir, project, status = installed_state(target)
+    p = build(target, kitdir, project, status)
+    records = {p.records["log"], p.records["queue"], f"{p.records['reviews']}/.gitkeep"}
+    msgs, newman = [], dict(files)
+    for rel, (data, mode) in sorted(p.desired.items()):
+        if rel in PROJECT_OWNED or rel in records:
+            continue
+        dest, new_h = target / rel, sha(data)
+        if rel not in files:
+            if dest.exists():
+                msgs.append(f"skipped {rel}: a file is there that the kit did not install")
+                continue
+            msgs.append(f"added {rel}")
+            newman[rel] = new_h
+        else:
+            cur = sha(dest.read_bytes()) if dest.is_file() else None
+            if cur == new_h:
+                newman[rel] = new_h
+                continue
+            if cur is not None and cur != files[rel]:
+                msgs.append(f"kept {rel}: you edited it; the new version is in {rel}.new")
+                if not dry:
+                    (target / (rel + ".new")).write_bytes(data)
+                continue
+            msgs.append(f"{'updated' if cur else 'restored'} {rel}")
+            newman[rel] = new_h
+        if not dry:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            os.chmod(dest, mode)
+    for rel in sorted(set(files) - set(p.desired) - PROJECT_OWNED - records):
+        msgs.append(f"note: {rel} is no longer shipped by the kit; left in place")
+    agents = target / "AGENTS.md"
+    if agents.exists() and p.block:
+        text = agents.read_text()
+        m = BLOCK_RE.search(text)
+        want = BLOCK_RE.search(p.block).group(0)
+        if not m:
+            msgs.append("AGENTS.md has no kit block: use `approvals` and `apply` to add it")
+        elif m.group(0) == want:
+            newman_block = sha(want.encode())
+            blockh = newman_block
+        elif blockh and sha(m.group(0).encode()) == blockh:
+            msgs.append("updated the kit block in AGENTS.md")
+            if not dry:
+                agents.write_text(text.replace(m.group(0), want, 1))
+            blockh = sha(want.encode())
+        else:
+            msgs.append("kept the kit block in AGENTS.md: it was edited by hand; the new block is in docs/collab/AGENTS.block.new")
+            if not dry:
+                (target / "docs" / "collab" / "AGENTS.block.new").write_text(want)
+    if not dry:
+        write_manifest(target, newman, blockh)
+    return 0, msgs or ["already up to date"]
+
+
+def remove(target: Path, yes: bool) -> tuple:
+    """Take the kit out using the manifest: delete files that are still exactly as installed, keep everything edited and every record."""
+    files, blockh = read_manifest(target)
+    if not files:
+        return 1, ["nothing to remove: there is no docs/collab/MANIFEST"]
+    kitdir, project, status = installed_state(target)
+    p = build(target, kitdir, project, status)
+    records = {p.records["log"], p.records["queue"], f"{p.records['reviews']}/.gitkeep"}
+    msgs, left = [], {}
+    for rel, h in sorted(files.items()):
+        dest = target / rel
+        if rel in PROJECT_OWNED or rel in records:
+            msgs.append(f"keep {rel}: yours now (config or record)")           # not tracked after the kit is gone
+        elif not dest.is_file():
+            continue
+        elif sha(dest.read_bytes()) != h:
+            msgs.append(f"keep {rel}: edited since install")
+            left[rel] = h
+        else:
+            msgs.append(f"{'delete' if yes else 'would delete'} {rel}")
+            if yes:
+                dest.unlink()
+    agents = target / "AGENTS.md"
+    if agents.exists():
+        text = agents.read_text()
+        m = BLOCK_RE.search(text)
+        if m and blockh and sha(m.group(0).encode()) == blockh:
+            msgs.append(f"{'remove' if yes else 'would remove'} the kit block from AGENTS.md (the rest of the file is untouched)")
+            if yes:
+                agents.write_text(re.sub(r"\n{3,}", "\n\n", text.replace(m.group(0), "", 1)).rstrip("\n") + "\n")
+            blockh = ""
+        elif m:
+            msgs.append("keep the kit block in AGENTS.md: edited since install")
+    if yes:
+        for d in sorted({(target / r).parent for r in files}, key=lambda x: -len(x.parts)):
+            try:
+                d.rmdir()
+            except OSError:
+                pass
+        man = target / "docs" / "collab" / "MANIFEST"
+        if left or blockh:
+            write_manifest(target, left, blockh)
+        elif man.exists():
+            man.unlink()
+            try:
+                man.parent.rmdir()
+            except OSError:
+                pass
+    msgs.append("records (LOG, queue, ledger, task docs) are never removed; `git config core.hooksPath` is left as is" + ("" if yes else "; add --yes to do this"))
+    return 0, msgs
+
+
+def join(target: Path) -> tuple:
+    """A teammate cloned an adopted repo: set the hooks path, check identity, and show what is recorded about them (11.8)."""
+    msgs = []
+    if not (target / "docs" / "collab" / "MANIFEST").exists():
+        return 1, ["this repo has no kit installed (no docs/collab/MANIFEST); adopt it first"]
+    kitdir, project, status = installed_state(target)
+    if status != "done":
+        msgs.append(f"note: adoption status is {status!r}: the first person's adoption is not finished")
+    who = git(target, "config", "user.name").stdout.strip()
+    if not who:
+        return 1, msgs + ["git user.name is not set: usage would be recorded as 'unknown'. Run: git config user.name \"Your Name\""]
+    hp = git(target, "config", "core.hooksPath").stdout.strip()
+    if hp in ("", ".githooks"):
+        git(target, "config", "core.hooksPath", ".githooks")
+        msgs.append("set core.hooksPath .githooks for this clone")
+    else:
+        msgs.append(f"core.hooksPath is {hp!r}: another hook manager is in use; chain .githooks/pre-commit by hand")
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", who)
+    usage = target / K.load(target)["records"]["usage"]
+    mine = sorted(usage.glob(f"*_{slug}.csv")) if usage.is_dir() else []
+    calls = 0
+    for f in mine:
+        with f.open() as fh:
+            calls += sum(int(r.get("api_calls") or 0) for r in __import__("csv").DictReader(fh))
+    msgs.append(f"recorded about you ({who}): {len(mine)} ledger file(s), {calls} API call(s), counts only (tokens, model, effort, task ids; never content)")
+    msgs.append(f"your own controls: `python3 {kitdir}/task.py private` / `resume`, and `python3 {kitdir}/usage_ledger.py forget --last 90m`. Claude hooks load after `/hooks` or a restart.")
+    return 0, msgs
+
+
+PROVE_PROMPT = "What is the collaboration protocol in this repo? Answer in 5 bullets and name the files you got it from."
+
+
+def prove(target: Path, agents: list, timeout: int = 240) -> tuple:
+    """Step 4: start each installed agent fresh in the repo and check that its answer comes from the kit (cites PROTOCOL.md or the block's rules)."""
+    msgs, ok_all, ran = [], True, 0
+    kitdir, _, _ = installed_state(target)
+    for name in agents:
+        exe = shutil.which(name)
+        if not exe:
+            msgs.append(f"SKIP {name}: not installed")
+            continue
+        cmd = ([exe, "-p", PROVE_PROMPT, "--permission-mode", "plan"] if name == "claude" else [exe, "exec", "-s", "read-only", "-C", str(target), PROVE_PROMPT])
+        try:
+            r = subprocess.run(cmd, cwd=str(target), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+            out = r.stdout + (r.stderr if name != "claude" else "")
+        except (OSError, subprocess.SubprocessError) as e:
+            msgs.append(f"FAIL {name}: could not run ({type(e).__name__}: {e})")
+            ok_all = False
+            continue
+        ran += 1
+        hits = [k for k in ("PROTOCOL.md", f"{kitdir}/task.py", "plan/LOG.md", "task:") if k in out]
+        good = r.returncode == 0 and ("PROTOCOL.md" in out or len(hits) >= 2)
+        ok_all &= good
+        msgs.append(f"{'PASS' if good else 'FAIL'} {name}: exit {r.returncode}; mentions {', '.join(hits) or 'none of the kit files'}")
+    if ran == 0:
+        msgs.append("no agent could be run; nothing was proven")
+    return (0 if ok_all and ran else 1), msgs
+
+
 # ---------------------------------------------------------------- command line
 def report(p: Plan) -> str:
     out = [f"kit dir: {p.kitdir}/   project: {p.project}", f"{len(p.writes)} files to create (A):"]
@@ -500,13 +750,17 @@ def report(p: Plan) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["plan", "inventory", "install", "approvals", "apply", "check"])
+    ap.add_argument("cmd", choices=["plan", "inventory", "install", "approvals", "apply", "check", "init", "upgrade", "remove", "join", "prove"])
     ap.add_argument("--target", required=True)
     ap.add_argument("--kitdir", default=DEFAULT_KITDIR)
     ap.add_argument("--project", default="")
     ap.add_argument("--status", default="in-progress", choices=["pending", "in-progress", "done"])
     ap.add_argument("--base", default="HEAD")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--with-ci", action="store_true", help="install: also write .github/workflows/collab.yml (the check that cannot be skipped)")
+    ap.add_argument("--dry-run", action="store_true", help="upgrade: show what would change")
+    ap.add_argument("--yes", action="store_true", help="remove: actually delete (the default only lists)")
+    ap.add_argument("--agents", default="claude,codex", help="prove: which agents to start")
     ap.add_argument("--approve", default="", help="apply: 'all', or item ids from the list, e.g. 1.1,1.3,hooks")
     a = ap.parse_args(argv)
     target = Path(a.target).resolve()
@@ -526,11 +780,24 @@ def main(argv=None) -> int:
         else:
             print(inventory_md(inv), end="")
         return 0
+    if a.cmd in ("upgrade", "remove", "join", "prove"):
+        if a.cmd == "upgrade":
+            rc, msgs = upgrade(target, a.dry_run)
+        elif a.cmd == "remove":
+            rc, msgs = remove(target, a.yes)
+        elif a.cmd == "join":
+            rc, msgs = join(target)
+        else:
+            rc, msgs = prove(target, [x for x in a.agents.split(",") if x])
+        print("\n".join(msgs), file=sys.stderr if rc else sys.stdout)
+        return rc
+    if a.cmd == "init":
+        return init_greenfield(target, a.kitdir, a.project or target.name)
     if a.cmd == "check":
         bad = additions_only(target, a.base)
         print("additions only: OK" if not bad else "NOT additions only:\n  " + "\n  ".join(bad))
         return 1 if bad else 0
-    p = build(target, a.kitdir, a.project, a.status)
+    p = build(target, a.kitdir, a.project, a.status, a.with_ci)
     if a.cmd == "plan":
         for lvl, name, detail in preflight(target):
             print(f"{lvl:4}  {name}: {detail}")

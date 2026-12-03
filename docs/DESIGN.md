@@ -698,6 +698,12 @@ empty records from the templates with defaults, and the kit-owned block is marke
 `AGENTS.md` (what the project is, hazards, how to run it) start as placeholders; the agent fills them in during the first task, with the
 person confirming (`structural_files.md`). The 11.1 rules still apply, because a greenfield folder may already hold a README or a license file.
 
+**Built 2026-12-02 (`kit/tools/adopt.py`, `status.py`; 39 tests):** `init`, `upgrade`, `remove`, `join`, `prove` and `install --with-ci`, plus `status.py` (the 11.9 gap 1 drift report).
+`upgrade` replaces only files unchanged since install, writes `<name>.new` beside an edited one, leaves project-owned files (config, records, AGENTS and CLAUDE outside the block)
+alone, and keeps a hand-edited kit block. `remove` lists unless `--yes`, deletes only files still exactly as installed, and never touches records. Checked end to end on a fresh
+folder with the real Claude and Codex (`prove`: both PASS in about 30 s, both runs recorded in the ledger). Not built: the CI job is a template installed on request; `upgrade` does not
+yet re-propose touch points (settings, hook chain) that a newer kit changes.
+
 ### 11.7 Decisions (Q5 to Q7, 2026-12-02)
 
 **Q5. How do the agents learn the protocol without the kit editing `AGENTS.md`/`CLAUDE.md`?**

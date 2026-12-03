@@ -27,8 +27,8 @@ cloning an adopted repo). Stop at every **GATE** and wait for the person. Text y
    `adopt.py apply --approve all|<ids> --base <base commit>`: it applies only the approved items exactly as shown, sets
    `git config core.hooksPath .githooks` when approved, records the answer in `docs/collab/adoption_approvals.md`, and re-runs the
    additions-only check.
-4. Prove it: run `python3 <kitdir>/doctor.py` (it must have no FAIL); in a fresh session ask "what is the collaboration protocol here?";
-   the answer must come from the kit block and `PROTOCOL.md`.
+4. Prove it: run `python3 <kitdir>/doctor.py` (it must have no FAIL), then `adopt.py prove --target .` from the kit source: it starts each installed agent fresh and
+   checks that its answer to "what is the collaboration protocol here?" comes from the kit block and `PROTOCOL.md` (about 30 s; both runs are recorded in the ledger).
 5. Backfill (optional, bounded): LOG rows and queue rows from approved sources only; `inferred`; show what each row came from.
 6. **GATE: review.** The person accepts, edits or rejects each draft row, then asks you to commit. Never push without a go-ahead.
 7. Set the adoption status to `done` in the kit block; keep warn-only (`log.enforce = false`) for an agreed period.

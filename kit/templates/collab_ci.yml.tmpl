@@ -1,0 +1,17 @@
+# Optional: the check that cannot be skipped (hooks can be bypassed with --no-verify, and Codex has no hooks). Installed by `adopt.py install --with-ci`.
+name: collab checks
+on: [pull_request, push]
+jobs:
+  collab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: LOG lint
+        run: python3 tools/lint_log.py
+      - name: Kit health
+        run: python3 tools/doctor.py
+      - name: Drift report (fails on any warning)
+        run: python3 tools/status.py --strict

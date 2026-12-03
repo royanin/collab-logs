@@ -41,3 +41,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `kit` | doctor: transcript expiry and LOG lint checks; ledger note merged into DESIGN 6.9 | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | Private windows and forget: markers are local, unreadable markers stop recording | task:2026-12-02-build-backlog |
 | 2026-12-02 | `kit` | backfill.py draft/accept (no model); viewer table-only queue and day timeline | task:2026-12-02-build-backlog |
+| 2026-12-02 | `kit` | adopt.py init, upgrade, remove, join, prove; status.py drift report; optional CI workflow | task:2026-12-02-build-backlog |

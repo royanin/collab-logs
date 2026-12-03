@@ -35,6 +35,7 @@ DEFAULTS: dict = {
     "inventory": {"ignore": ["**/templates/**", "**/examples/**", "demos/**"]},
     "agents": {"enabled": ["claude", "codex"]},
     "areas": {},                            # path prefix -> LOG area for the backfill, e.g. "docs/" = "docs" (else the top-level folder)
+    "status": {"stale_task_days": 14, "uncommitted_hours": 24},     # `status.py` drift thresholds
     "usage": {"expiry_warn_days": 20},      # doctor warns when an unrecorded transcript is this old (agents may delete theirs after about 30 days)
 }
 
