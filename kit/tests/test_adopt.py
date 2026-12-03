@@ -46,6 +46,10 @@ class Repo(unittest.TestCase):
         return p, A.install(p)
 
 
+def rewrite_settings(p):
+    return A.rewrite((A.KIT / "claude" / "settings.json").read_text(), p)
+
+
 class Globs(unittest.TestCase):
     def test_ignore_patterns(self):
         pats = ["**/templates/**", "**/examples/**", "demos/**"]
@@ -202,6 +206,73 @@ class Install(Repo):
         self.assertTrue(any("collab_log_reminder.sh" in c for c in cmds))
         self.assertEqual(merged["permissions"], {"allow": ["Bash(ls)"]})
         self.assertEqual(A.merge_settings(merged, merged), merged)      # merging twice adds nothing
+
+    def test_prototype_hooks_are_replaced_not_doubled_and_other_hooks_are_kept(self):
+        old = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/log_reminder.sh"},
+                                             {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/usage_ledger.py record --from-hook"},
+                                             {"type": "command", "command": "black ."}]}],
+                         "SessionEnd": [{"hooks": [{"type": "command", "command": "python3 tools/usage_ledger.py record --from-hook"}]}]}}
+        self.put(".claude/settings.json", json.dumps(old))
+        self.commit()
+        p, rc = self.install()
+        pr = [x for x in p.proposals if x["path"] == ".claude/settings.json"][0]
+        merged = json.loads(pr["new"])
+        cmds = [h["command"] for ev in merged["hooks"].values() for g in ev for h in g["hooks"]]
+        self.assertFalse([c for c in cmds if "tools/usage_ledger.py" in c or c.endswith("/log_reminder.sh")], cmds)
+        self.assertIn("black .", cmds)
+        self.assertEqual(sum("collab/usage_ledger.py record" in c for c in cmds), 2)       # Stop and SessionEnd, once each
+        self.assertIn("replaces your earlier usage ledger recording hook in Stop", pr["why"])
+        self.assertIn("replaces your earlier LOG reminder hook", pr["why"])
+        self.assertEqual(A.merge_settings(merged, json.loads(rewrite_settings(p))), merged)  # applying it again changes nothing
+        self.assertEqual(json.loads((self.t / ".claude/settings.json").read_text()), old)    # nothing is written before approval
+
+    def test_hooks_that_do_something_else_are_never_replaced(self):
+        old = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "notify.sh usage_ledger_summary"}, {"type": "command", "command": "other_reminder.sh"}]}]}}
+        self.put(".claude/settings.json", json.dumps(old))
+        self.commit()
+        p, rc = self.install()
+        merged = json.loads([x for x in p.proposals if x["path"] == ".claude/settings.json"][0]["new"])
+        cmds = [h["command"] for g in merged["hooks"]["Stop"] for h in g["hooks"]]
+        self.assertIn("notify.sh usage_ledger_summary", cmds)
+        self.assertIn("other_reminder.sh", cmds)
+
+    def test_a_precommit_hook_that_already_records_usage_is_noted(self):
+        self.put(".githooks/pre-commit", "#!/bin/bash\npython3 tools/usage_ledger.py record --quiet\n")
+        self.commit()
+        p, rc = self.install()
+        self.assertTrue(any("already runs a ledger or LOG check" in n for n in p.notes))
+        self.assertIn("NOTE: .githooks/pre-commit already runs", A.report(p))
+        self.assertIn("usage_ledger.py record --quiet", (self.t / ".githooks/pre-commit").read_text())
+
+    def test_a_well_formed_existing_log_and_queue_are_used_in_place(self):
+        log = ("# Project log\nSome intro text that the kit does not own.\n\n| Date | Area | What | Pointer |\n|---|---|---|---|\n"
+               "| 2026-02-01 | `a` | " + "a very long first row " * 12 + " | task:x |\n| 2026-01-15 | `b` | a row out of date order | task:y |\n"
+               "\n### 2026-03\nA line of prose between rows.\n| 2026-03-02 | `c` | after a month heading | task:z |\n")
+        queue = "# Open work\n\n| ID | Item | Status | Next |\n|---|---|---|---|\n| A1 | thing | open | do it |\n"
+        self.put("plan/LOG.md", log)
+        self.put("plan/open_work_next.md", queue)
+        self.commit()
+        p, rc = self.install()
+        self.assertEqual((rc, p.adopted, p.relocated), (0, {"log": "plan/LOG.md", "queue": "plan/open_work_next.md"}, {}))
+        self.assertEqual((self.t / "plan/LOG.md").read_text(), log)
+        self.assertEqual((self.t / "plan/open_work_next.md").read_text(), queue)
+        self.assertFalse((self.t / "plan/collab").exists())
+        self.assertIn("using existing log in place: plan/LOG.md", A.report(p))
+        self.assertNotIn("plan/LOG.md", (self.t / "docs/collab/MANIFEST").read_text())
+        self.assertEqual(A.additions_only(self.t, "HEAD"), [])
+        self.assertEqual(A.install(A.build(self.t)), 0)                       # a second run is quiet, no conflict
+        self.assertEqual(A.upgrade(self.t), (0, ["already up to date"]))
+        self.assertEqual(A.remove(self.t, True)[0], 0)
+        self.assertEqual((self.t / "plan/LOG.md").read_text(), log)           # removing the kit never touches the project's records
+
+    def test_a_log_that_is_not_in_the_table_shape_is_still_relocated(self):
+        for name, text in (("no header", "| 2026-01-01 | a | b | c |\n"), ("bad row", "| Date | Area | What | Pointer |\n|---|---|---|---|\n| soon | a | b | c |\n"),
+                           ("prose", "We did things.\n"), ("no rows", "| Date | Area | What | Pointer |\n|---|---|---|---|\n")):
+            with self.subTest(name):
+                self.put("plan/LOG.md", text)
+                self.assertEqual(A.build(self.t).relocated.get("log"), "plan/collab/LOG.md")
+        self.put("plan/open_work_next.md", "| Task | Owner |\n|---|---|\n| x | y |\n")
+        self.assertEqual(A.build(self.t).relocated.get("queue"), "plan/collab/open_work_next.md")
 
     def test_existing_precommit_hook_is_a_chain_proposal(self):
         self.put(".githooks/pre-commit", "#!/bin/bash\necho mine\n")

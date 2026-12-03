@@ -36,6 +36,7 @@ sys.path.insert(0, str(HERE))
 import collab_config as K  # noqa: E402
 import usage_ledger as L  # noqa: E402
 import secrets_scan  # noqa: E402
+import lint_log  # noqa: E402
 
 KIT = HERE.parent                          # kit/
 BLOCK_RE = re.compile(r"<!-- collab:begin.*?<!-- collab:end -->\n?", re.S)
@@ -169,6 +170,8 @@ class Plan:
         self.target, self.kitdir, self.project, self.status = target, kitdir, project, status
         self.records = {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "tasks": "plan/tasks", "usage": "plan/usage"}
         self.relocated: dict = {}
+        self.notes: list = []               # things the person should know that are not touch points
+        self.adopted: dict = {}             # key -> path of an existing well-formed LOG or queue that is used in place
         self.writes: dict = {}              # dest -> (bytes, mode)
         self.proposals: list = []           # touch points: {"path", "why", "kind", "new" (text), "old" (text or None)}
         self.skipped: list = []             # (dest, reason) identical already present
@@ -217,10 +220,31 @@ def owned_by_kit(target: Path) -> set:
     return {l.partition("  ")[2] for l in man.read_text().splitlines()} if man.exists() else set()
 
 
+def conforming(key: str, path: Path) -> bool:
+    """Is this existing file already a LOG (or queue) in the kit's table shape? Judged by structure only: a long row, a date out of order, a month heading or a
+    line of prose between rows is still usable (`doctor` reports them as lint warnings)."""
+    try:
+        lines = path.read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return False
+    if key == "log":
+        if not any(re.match(r"^\|\s*Date\s*\|", l, re.I) for l in lines):
+            return False
+        probs = lint_log.lint(lines, 10 ** 9)
+        rows = [l for l in lines if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)]
+        return bool(rows) and not any(m.startswith("not a valid row") for _, m in probs)       # headings and prose between rows are tolerated (doctor still reports them)
+    head = next((l for l in lines if re.match(r"^\|\s*ID\s*\|", l, re.I)), "")
+    return bool(head) and bool(re.search(r"\|\s*Status\s*\|", head, re.I)) and any(re.match(r"^\|\s*[A-Za-z]+\d+\s*\|", l) for l in lines)
+
+
 def relocate(p: Plan, key: str, rel: str) -> str:
-    """Collision means relocate, not overwrite: pick `plan/collab/<name>` and record it in collab.toml."""
+    """A path that already exists is never overwritten. If it is already a well-formed LOG or queue it is used in place (nothing written, recorded in the
+    report); otherwise the kit's file goes to `plan/collab/<name>`, recorded in collab.toml."""
     if not (p.target / rel).exists() or rel in owned_by_kit(p.target):
         return rel                      # absent, or written by an earlier install (so a re-run is idempotent)
+    if conforming(key, p.target / rel):
+        p.adopted[key] = rel
+        return rel
     alt = str(Path(rel).parent / "collab" / Path(rel).name)
     p.relocated[key] = alt
     return alt
@@ -257,8 +281,11 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     for tmpl, dest in (("PROTOCOL.md.tmpl", "docs/collab/PROTOCOL.md"), ("ADOPT.md.tmpl", "docs/collab/ADOPT.md"),
                        ("task_doc.md.tmpl", "docs/collab/task_doc.template.md")):
         add_write(p, dest, read_tmpl(tmpl, p).encode())
-    add_write(p, p.records["log"], read_tmpl("LOG.md.tmpl", p).encode())
-    add_write(p, p.records["queue"], read_tmpl("open_work_next.md.tmpl", p).encode())
+    for key, tmpl in (("log", "LOG.md.tmpl"), ("queue", "open_work_next.md.tmpl")):
+        if not (target / p.records[key]).exists():          # an existing record is the project's: used as it is, never written
+            add_write(p, p.records[key], read_tmpl(tmpl, p).encode())
+        else:
+            p.desired[p.records[key]] = (read_tmpl(tmpl, p).encode(), 0o644)
     if not (target / p.records["tasks"]).is_dir() or f"{p.records['tasks']}/.gitkeep" in owned_by_kit(target):
         add_write(p, f"{p.records['tasks']}/.gitkeep", b"")        # only to make an empty folder exist; a folder that has task docs needs no placeholder
     if with_ci or ".github/workflows/collab.yml" in read_manifest(target)[0]:
@@ -287,8 +314,10 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
         p.writes[".claude/settings.json"] = (settings_new.encode(), 0o644)
     elif json.loads(settings.read_text()) != merge_settings(json.loads(settings.read_text()), json.loads(settings_new)):
         merged = json.dumps(merge_settings(json.loads(settings.read_text()), json.loads(settings_new)), indent=2) + "\n"
-        p.proposals.append({"path": ".claude/settings.json", "kind": "merge", "why": "Stop, SessionStart and SessionEnd hooks",
-                            "old": settings.read_text(), "new": merged})
+        gone = superseded_hooks(json.loads(settings.read_text()), json.loads(settings_new))
+        why = "Stop, SessionStart and SessionEnd hooks" + ("".join(f"; replaces your earlier {role} hook in {ev} (`{c[:70]}`), which would otherwise run twice"
+                                                               for ev, c, role in gone) if gone else "")
+        p.proposals.append({"path": ".claude/settings.json", "kind": "merge", "why": why, "old": settings.read_text(), "new": merged})
     pre = target / ".githooks" / "pre-commit"
     pre_new = rewrite((KIT / "githooks" / "pre-commit").read_text(), p)
     if not pre.exists():
@@ -296,9 +325,13 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
         p.desired[".githooks/pre-commit"] = (pre_new.encode(), 0o755)
     elif pre.read_text() == pre_new or ".githooks/pre-commit" in owned_by_kit(target):
         p.desired[".githooks/pre-commit"] = (pre_new.encode(), 0o755)          # ours, from an earlier install
+        if pre.read_text() == pre_new:
+            p.skipped.append((".githooks/pre-commit", "identical"))            # so a second install keeps it in the manifest
     else:
         add_write(p, ".githooks/collab-pre-commit", pre_new.encode(), 0o755)      # the project's hook is theirs: ours sits beside it
         old = pre.read_text()
+        if re.search(r"usage_ledger\.py\b.*\brecord\b|check_log_row", old):
+            p.notes.append(".githooks/pre-commit already runs a ledger or LOG check of its own; the kit's hook runs them again after it. Remove the older lines by hand once the kit works (the install does not edit them).")
         call = '"$(git rev-parse --show-toplevel)/.githooks/collab-pre-commit" || exit $?'
         if call not in old:
             early = " NOTE: the existing hook has a top-level `exit`; place this line before it by hand." if re.search(r"^exit\b", old, re.M) else ""
@@ -332,9 +365,37 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     return p
 
 
+# What a hook command does, for spotting an earlier copy of a kit hook (the prototype's, or an older install) that the kit's own should replace.
+HOOK_ROLES = {"usage ledger recording": re.compile(r"usage_ledger\.py\b.*\brecord\b"), "LOG reminder": re.compile(r"log_reminder\.sh\b")}
+
+
+def hook_role(cmd: str):
+    return next((name for name, rx in HOOK_ROLES.items() if rx.search(cmd or "")), None)
+
+
+def superseded_hooks(old: dict, new: dict) -> list:
+    """(event, command, role) for hook entries in `old` that do a kit hook's job from a different path: the kit's entry should replace them."""
+    kit_cmds = {h.get("command") for gs in new.get("hooks", {}).values() for g in gs for h in g.get("hooks", [])}
+    kit_roles = {hook_role(c) for c in kit_cmds} - {None}
+    out = []
+    for event, groups in old.get("hooks", {}).items():
+        for g in groups:
+            for h in g.get("hooks", []):
+                c = h.get("command")
+                if c not in kit_cmds and hook_role(c) in kit_roles:
+                    out.append((event, c, hook_role(c)))
+    return out
+
+
 def merge_settings(old: dict, new: dict) -> dict:
-    """Merge the kit's hook entries into existing settings; existing entries are kept, duplicates not added."""
+    """Merge the kit's hook entries into existing settings. Existing entries are kept, duplicates not added; an entry that does a kit hook's job from
+    another path (the prototype's ledger recording or LOG reminder) is replaced, so nothing runs twice. The person sees this as a diff and approves it."""
     out = json.loads(json.dumps(old))
+    drop = {(e, c) for e, c, _ in superseded_hooks(old, new)}
+    for event, groups in out.get("hooks", {}).items():
+        for g in groups:
+            g["hooks"] = [h for h in g.get("hooks", []) if (event, h.get("command")) not in drop]
+        out["hooks"][event] = [g for g in groups if g.get("hooks")]
     for event, groups in new.get("hooks", {}).items():
         have = out.setdefault("hooks", {}).setdefault(event, [])
         cmds = {h.get("command") for g in have for h in g.get("hooks", [])}
@@ -765,6 +826,8 @@ def report(p: Plan) -> str:
     out += [f"  A {r}" for r in sorted(p.writes)]
     out += [f"already present and identical: {r}" for r, _ in p.skipped]
     out += [f"relocated: {k} -> {v} (recorded in collab.toml)" for k, v in p.relocated.items()]
+    out += [f"using existing {k} in place: {v} (it is already in the kit's table shape; nothing is written to it)" for k, v in p.adopted.items()]
+    out += [f"NOTE: {n}" for n in p.notes]
     out += [f"touch point, needs approval: {pr['path']} ({pr['kind']})" for pr in p.proposals]
     out += [f"CONFLICT: {r}: {why}" for r, why in p.conflicts]
     return "\n".join(out)

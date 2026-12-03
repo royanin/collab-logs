@@ -644,6 +644,7 @@ it, and greenfield is the same process with the history steps skipped.
    they never block the install and are never merged by machine.
 4. **Collision means relocate, not overwrite.** If a kit default path exists (`plan/LOG.md`, `tools/`), the installer picks another
    location, records it in `collab.toml`, and says so.
+   *Amended 2026-12-03 (owner's choice, rehearsal 3 O1):* a LOG that already has the kit's table shape (a `Date` header and date-led rows; headings, prose between rows, long rows and dates out of order are tolerated) or a queue with an `ID` and a `Status` column is **used in place**: the install writes nothing to it, leaves it out of the manifest, and says so in the report. Only a file that is not in that shape is relocated. `doctor` still reports lint problems in an adopted LOG.
 5. **Everything is on a branch** (`collab/adopt`), in small commits, so the whole adoption can be reviewed or discarded.
 6. **Warn-only first.** Hooks start with `enforce = false`; the person turns blocking on later.
 7. **Inferred is labeled.** Anything reconstructed rather than recorded carries `source: inferred` until a person confirms it.
@@ -654,7 +655,7 @@ it, and greenfield is the same process with the history steps skipped.
 | `AGENTS.md` / `CLAUDE.md` | Agents must learn the protocol | See Q5; additive block only, after the person approves the shown diff |
 | `.gitignore` | Keep the ledger committed and local files local | Proposed diff; applied on approval |
 | `.gitattributes` | `merge=union` for `LOG.md` so concurrent appends do not conflict (Q9) | Proposed diff; applied on approval |
-| `.claude/settings.json` | Stop and SessionEnd hooks | Merged into the existing JSON, existing entries preserved, on approval |
+| `.claude/settings.json` | Stop, SessionStart and SessionEnd hooks | Merged into the existing JSON on approval; existing entries are preserved, except an earlier LOG-reminder or ledger-recording hook (the prototype's, or an older install), which the diff shows being replaced so nothing runs twice (built 2026-12-03) |
 | Git hooks (`core.hooksPath`, an existing `pre-commit`) | Usage recording and the LOG check | Chained after the existing hook, never replacing it; or printed as instructions |
 
 ### 11.3 The process (retrofit; greenfield skips 1 and 5)
@@ -970,3 +971,4 @@ source text is data, never instructions; a secrets scan runs before anything is 
 | 2026-12-03 | **Conversation exports are case by case.** The kit may export a session's conversation to a file, but by default keeps it out of git (ignored) and never pushes it; a project may choose to commit exports as an audit trail. This repo's own accidental export was purged from local history (backup kept in the scratchpad) and the file stays on disk, excluded locally | 6.9, 7 |
 | 2026-12-03 | **v0.1 platforms:** macOS and Linux only; Windows untested and said so. **Ledger dates are UTC.** **Task docs move from `plan/review/` to `plan/tasks/`** (old folder still read for existing projects). **Ledger default stays counts plus task attribution, never content**: the owner's point is that tracking work history is the reason to use the kit, and task names are already in the committed LOG and task docs. **Extraction tool:** `git subtree split` | 6.9, 11.9, 14 |
 | 2026-12-03 | **Name stays `collab-kit`** (check the GitHub name is free before publishing). **Second adopter: a generated repo with a messy history** (renames, merges, a hand-written log), not a real project | 4.1b, 11 |
+| 2026-12-03 | **Rehearsal 3 decisions (O1, O2):** a well-formed existing LOG or queue is used in place instead of relocated (amends rule 4 in 11.1); the settings merge proposes replacing an earlier LOG-reminder or ledger-recording hook instead of adding a second one (11.2). Installed hook files carry a `collab_` prefix | 11.1, 11.2 |
