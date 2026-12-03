@@ -259,7 +259,8 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
         add_write(p, dest, read_tmpl(tmpl, p).encode())
     add_write(p, p.records["log"], read_tmpl("LOG.md.tmpl", p).encode())
     add_write(p, p.records["queue"], read_tmpl("open_work_next.md.tmpl", p).encode())
-    add_write(p, f"{p.records['tasks']}/.gitkeep", b"")
+    if not (target / p.records["tasks"]).is_dir() or f"{p.records['tasks']}/.gitkeep" in owned_by_kit(target):
+        add_write(p, f"{p.records['tasks']}/.gitkeep", b"")        # only to make an empty folder exist; a folder that has task docs needs no placeholder
     if with_ci or ".github/workflows/collab.yml" in read_manifest(target)[0]:
         add_write(p, ".github/workflows/collab.yml", read_tmpl("collab_ci.yml.tmpl", p).encode())
     # touch points: create when absent, propose when present

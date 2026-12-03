@@ -44,7 +44,13 @@ class TaskFolder(unittest.TestCase):
         (self.root / "plan/review/2026-01-01-x.md").write_text("# x\n")
         p = A.build(self.root)
         self.assertEqual(p.records["tasks"], "plan/review")
-        self.assertIn("plan/review/.gitkeep", p.writes)
+        self.assertNotIn("plan/review/.gitkeep", p.writes)       # the folder exists and has task docs: no placeholder
+        self.assertNotIn("plan/tasks/.gitkeep", p.writes)
+
+    def test_no_placeholder_is_added_to_a_task_folder_that_already_exists(self):
+        (self.root / "plan/tasks").mkdir(parents=True)
+        (self.root / "plan/tasks/2026-01-01-x.md").write_text("# x\n")
+        p = A.build(self.root)
         self.assertNotIn("plan/tasks/.gitkeep", p.writes)
 
     def test_a_fresh_install_uses_plan_tasks(self):
