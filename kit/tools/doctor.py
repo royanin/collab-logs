@@ -21,6 +21,9 @@ sys.path.insert(0, str(KIT))
 import collab_config as K  # noqa: E402
 
 
+# Files the project owns after install; adopt.py has the same set (a test keeps the two equal).
+PROJECT_OWNED = {"collab.toml", "docs/collab/task_doc.template.md", ".claude/settings.json", "AGENTS.md", "CLAUDE.md"}
+
 def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
@@ -109,13 +112,14 @@ def checks(root: Path) -> list:
             add("WARN" if probs else "OK", "LOG lint", f"{len(probs)} problem(s); first: line {probs[0][0]}: {probs[0][1]}" if probs else "rows are well-formed")
     except Exception as e:                    # noqa: BLE001
         add("WARN", "LOG lint", f"could not check: {e}")
-    # 8. kit-owned files edited by hand
+    # 8. kit-owned files edited by hand (the project's own records and the files it owns are meant to change: not listed)
     man = root / "docs" / "collab" / "MANIFEST"
     if man.exists():
         bad = []
+        mine = PROJECT_OWNED | {cfg["records"]["log"], cfg["records"]["queue"], f"{cfg['records']['tasks']}/.gitkeep"}
         for line in man.read_text().splitlines():
             h, _, f = line.partition("  ")
-            if f and "#" not in f and (root / f).exists() and hashlib.sha256((root / f).read_bytes()).hexdigest() != h:
+            if f and "#" not in f and f not in mine and (root / f).exists() and hashlib.sha256((root / f).read_bytes()).hexdigest() != h:
                 bad.append(f)
         add("WARN" if bad else "OK", "kit files", ("edited since install: " + ", ".join(bad)) if bad else "unchanged since install")
     return out

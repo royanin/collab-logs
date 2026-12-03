@@ -311,6 +311,24 @@ class Apply(Repo):
         r = subprocess.run([sys.executable, str(self.t / "collab" / "doctor.py")], capture_output=True, text=True, cwd=self.t)
         self.assertIn("kit files: unchanged since install", r.stdout)
 
+    def doctor(self):
+        r = subprocess.run([sys.executable, str(self.t / "collab" / "doctor.py")], capture_output=True, text=True, cwd=self.t)
+        return next(l for l in r.stdout.splitlines() if "kit files" in l)
+
+    def test_doctor_ignores_the_projects_own_records_but_catches_an_edited_kit_file(self):
+        self.run_apply("all")
+        log = self.t / "plan/LOG.md"
+        log.write_text(log.read_text() + "| 2026-01-02 | `a` | a row written after install | task:x |\n")
+        (self.t / "plan/open_work_next.md").write_text("# edited queue\n")
+        (self.t / "collab.toml").write_text((self.t / "collab.toml").read_text() + "\n# mine\n")
+        self.assertIn("unchanged since install", self.doctor())
+        (self.t / "collab/status.py").write_text((self.t / "collab/status.py").read_text() + "\n# hand edit\n")
+        self.assertIn("edited since install: collab/status.py", self.doctor())
+
+    def test_doctor_and_adopt_agree_on_which_files_the_project_owns(self):
+        import doctor
+        self.assertEqual(doctor.PROJECT_OWNED, A.PROJECT_OWNED)
+
     def test_skipped_items_are_left_alone_and_recorded(self):
         self.assertEqual(self.run_apply("1.1"), 0)
         self.assertFalse((self.t / ".gitattributes").exists())

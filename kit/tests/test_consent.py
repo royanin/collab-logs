@@ -174,6 +174,16 @@ class GateA(Served, GitRepo):
         self.assertIn("Nothing valid to record", html)
         self.assertFalse(self.record.exists())
 
+    def test_agent_auth_files_and_key_folders_are_refused(self):
+        home = self.t / "home"
+        (home / ".codex").mkdir(parents=True)
+        (home / ".codex/auth.json").write_text("{}")
+        (home / ".ssh").mkdir()
+        (home / ".ssh/config").write_text("Host x\n")
+        _, html, _ = self.post("gate-a-preview", {"other": f"{home}/.codex/auth.json\n{home}/.ssh\n{home}/.ssh/config"})
+        self.assertEqual(html.count("credentials file"), 3)
+        self.assertNotIn("Confirm and record", html)
+
     def test_nothing_chosen_is_not_recorded(self):
         _, html, _ = self.post("gate-a-preview", {"other": "  \n"})
         self.assertIn("nothing will be recorded", html)

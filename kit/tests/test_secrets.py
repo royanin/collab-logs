@@ -41,9 +41,10 @@ class Patterns(unittest.TestCase):
             self.assertEqual(S.scan_text(text), [], text)
 
     def test_credential_looking_file_names(self):
-        for yes in (".env", ".env.production", "server.pem", "deploy.key", "id_rsa", "x/y/credentials.json", ".npmrc", "prod.tfvars"):
+        for yes in (".env", ".env.production", "server.pem", "deploy.key", "id_rsa", "x/y/credentials.json", ".npmrc", "prod.tfvars",
+                    "~/.codex/auth.json", "client_secret_123.json", "/home/u/.ssh/config", "/home/u/.aws/anything.txt", "x/.kube/y"):
             self.assertTrue(S.credential_path(yes), yes)
-        for no in ("README.md", "environment.md", "keys.md", "notes/export.txt"):
+        for no in ("README.md", "environment.md", "keys.md", "notes/export.txt", "docs/auth.md", "sshd-notes.md"):
             self.assertFalse(S.credential_path(no), no)
 
 

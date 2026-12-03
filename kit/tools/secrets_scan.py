@@ -27,7 +27,9 @@ PATTERNS = [
     ("secret assignment", re.compile(r"(?i)\b(api[_-]?key|secret[_-]?key|secret|access[_-]?token|auth[_-]?token|password|passwd)\b\s*[:=]\s*['\"]?[A-Za-z0-9/+_=.~-]{16,}")),
 ]
 CREDENTIAL_FILES = [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa", "id_rsa.*", "id_ed25519", "id_ed25519.*", "credentials", "credentials.*",
-                    ".netrc", ".npmrc", ".pypirc", "*.keystore", "secrets.*", "*.tfvars"]
+                    ".netrc", ".npmrc", ".pypirc", "*.keystore", "secrets.*", "*.tfvars", "auth.json", "token.json", "tokens.json", "client_secret*.json",
+                    "service-account*.json", "application_default_credentials.json", "*.kdbx", "*.ovpn"]
+CREDENTIAL_DIRS = {".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure"}      # a path inside one of these is never read
 
 
 def scan_text(text: str) -> list:
@@ -43,8 +45,8 @@ def scan_text(text: str) -> list:
 
 def credential_path(path: str) -> bool:
     """Files whose names say they hold credentials: never read them, even inside an approved folder."""
-    name = Path(path).name
-    return any(fnmatch.fnmatch(name, pat) for pat in CREDENTIAL_FILES)
+    parts = Path(path).parts
+    return any(fnmatch.fnmatch(parts[-1] if parts else "", pat) for pat in CREDENTIAL_FILES) or any(d in CREDENTIAL_DIRS for d in parts)
 
 
 def staged_added_lines(root: Path) -> dict:
