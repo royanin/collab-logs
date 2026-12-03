@@ -14,7 +14,7 @@ Kit files use the literal `tools/`; the installer rewrites it to the kit directo
 | `tools/task.py` | `tools/` | `start`/`end`/`status`; `start` also creates the task doc from the template |
 | `tools/check_log_row.py` | `tools/` | Production write today but no LOG row today? (config-driven, agent-neutral) |
 | `tools/doctor.py` | `tools/` | Health check: the `python3` the hooks will use, config, hooks path, ledger path not ignored, earlier hook errors, edited kit files |
-| `tools/view.py` | `tools/` (installed) | Read-only viewer: `python3 tools/view.py [--port N] [--open]` serves overview, LOG (filters), queue, tasks, per-task pages joining doc, LOG rows, commits and usage, usage by task/agent/user/model/effort/day, and the document tree; `--export DIR` writes static HTML. 127.0.0.1 only, GET/HEAD only, Host check, CSP, escaped text, no JavaScript |
+| `tools/view.py` | `tools/` (installed) | Read-only viewer: `python3 tools/view.py [--port N] [--open]` serves overview, LOG (filters), queue, tasks, per-task pages joining doc, LOG rows, commits and usage, usage by task/agent/user/model/effort/day, and the document tree; `--export DIR` writes static HTML. 127.0.0.1 only, GET/HEAD only, Host check, CSP, escaped text, one hash-allowed filter script |
 | `tools/adopt.py` | stays in the kit source | Adoption pieces: `plan` (preflight + inventory, writes nothing), `inventory`, `install` (kit-owned files only, rendered with `tools/` rewritten to the kit dir, collisions relocated, manifest last), `approvals` (the one numbered list; nothing applied), `apply` (only the approved items, exactly as shown; records the answer), `check` (additions-only) |
 | `hooks/log_reminder.sh` | `.claude/hooks/` | Claude Stop hook: blocks once on a missing LOG row; says so (without blocking) if the check could not run |
 | `hooks/run_guarded.sh` | `.claude/hooks/` | Runs a kit command for a hook; logs failures to `.collab/hook_errors.log`, never fails the caller |
@@ -29,7 +29,7 @@ Kit files use the literal `tools/`; the installer rewrites it to the kit directo
 | `templates/LOG.md.tmpl`, `open_work_next.md.tmpl` | `plan/LOG.md`, `plan/open_work_next.md` | Empty index and queue with the conventions that stop format drift |
 | `templates/task_doc.md.tmpl` | `docs/collab/task_doc.template.md` | The task doc (a.k.a. fact file) skeleton, plan first |
 | `templates/gitignore.snippet` | append to `.gitignore` | Keeps the ledger committed and local files local |
-| `tests/test_collab.py`, `test_adopt.py`, `test_view.py` | `tests/` | 90 tests (35 + 34 + 21), run on Python 3.9 and 3.12 (includes the real shell hooks in a throwaway git repo) |
+| `tests/test_collab.py`, `test_adopt.py`, `test_view.py` | `tests/` | 98 tests (35 + 34 + 29), run on Python 3.9 and 3.12 (includes the real shell hooks in a throwaway git repo) |
 
 **Templates are `*.tmpl`** so a scan for `*.md` never mistakes them for a project's records; the installer renders each one and drops the suffix
 (`task_doc.md.tmpl` is installed as `docs/collab/task_doc.template.md`). The worked task-doc example lives with the demos: `demos/examples/task_doc_example.md`.
@@ -51,7 +51,7 @@ Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid
 
 ## Verified
 
-- `python3 -W error::ResourceWarning -m unittest discover -s tests`: 90 tests pass on Python 3.9 and 3.12 (one skips on 3.9: it compares the built-in TOML reader with `tomllib`).
+- `python3 -W error::ResourceWarning -m unittest discover -s tests`: 98 tests pass on Python 3.9 and 3.12 (one skips on 3.9: it compares the built-in TOML reader with `tomllib`).
 - **Replay against the origin project's real data:** the generalized ledger run over the origin project's actual Claude and Codex transcripts reproduced
   the committed the origin project ledger: all 22 other sessions-by-task totals identical (calls, input, cache read/write, output,
   reasoning); the only differences are calls made after the committed ledger was last updated (this working session).

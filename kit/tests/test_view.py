@@ -116,7 +116,8 @@ class Parsing(Proj):
 class Pages(Proj):
     def test_text_is_escaped_everywhere(self):
         page = V.page_log(self.data, self.L, {})
-        self.assertNotIn("<script>", page)
+        self.assertEqual(page.count("<script>"), 1)                       # only the viewer's own filter script
+        self.assertIn(V.SCRIPT, page)
         self.assertIn("&lt;script&gt;", page)
 
     def test_log_filters(self):
@@ -169,6 +170,54 @@ class Pages(Proj):
         self.assertIn("<html", V.page_usage(d, L, {}))
 
 
+class RowDetail(Proj):
+    def setUp(self):
+        super().setUp()
+        self.h = subprocess.run(["git", "-C", str(self.t), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+        with (self.t / "plan/LOG.md").open("a") as f:
+            f.write(f"| 2026-01-05 | docs | drafted from a commit | inferred:{self.h}; `README.md` |\n")
+        self.data = V.Data(self.t)
+        self.row = [r for r in self.data.log if r["what"] == "drafted from a commit"][0]
+
+    def test_pointer_links_to_the_commit_and_to_a_known_document(self):
+        page = V.page_log(self.data, self.L, {})
+        self.assertIn(f'href="/commit/{self.h}"', page)
+        self.assertIn('href="/doc?p=README.md"', page)
+
+    def test_a_hash_that_is_not_a_commit_is_not_linked(self):
+        self.assertNotIn("/commit/abc1234", V.page_log(self.data, self.L, {}))
+
+    def test_row_detail_shows_the_commit_message_files_and_neighbours(self):
+        page = V.page_row(self.data, self.L, self.row["n"])
+        for needle in ("2026-01-05", "The commit this row was drafted from", "work task:2026-01-02-alpha", "plan/LOG.md", "previous row", "all rows"):
+            self.assertIn(needle, page)
+        self.assertIn('href="/doc?p=README.md"', page)                      # files in the commit link to the current document
+        self.assertEqual(V.page_row(self.data, self.L, 99999), "")
+
+    def test_area_is_a_plain_tag_not_a_link(self):
+        self.assertNotIn("/log?area=", V.page_log(self.data, self.L, {}))
+
+    def test_filter_form_has_the_autoapply_script_and_a_clear_link_only_when_filtered(self):
+        self.assertNotIn("Clear filters", V.page_log(self.data, self.L, {}))
+        self.assertIn("Clear filters", V.page_log(self.data, self.L, {"area": "docs"}))
+        self.assertNotIn("<script>", V.page_index(self.data, self.L))      # no script on pages without a filter form
+
+    def test_commit_page_lists_the_rows_drafted_from_it(self):
+        page = V.page_commit(self.data, self.L, self.h)
+        self.assertIn("LOG rows drafted from it", page)
+        self.assertIn("drafted from a commit", page)
+        self.assertEqual(V.page_commit(self.data, self.L, "zzzz"), "")
+
+    def test_export_has_row_and_commit_pages_and_all_links_resolve(self):
+        out = Path(tempfile.mkdtemp())
+        names = V.export(self.t, out)
+        self.assertIn(f"log-{self.row['n']}", names)
+        self.assertIn(f"commit-{self.h}", names)
+        bad = [(f.name, h) for f in out.glob("*.html") for h in re.findall(r'href="([^"]+)"', f.read_text())
+               if not h.startswith(("http://", "https://", "#")) and not (out / h.split("#")[0]).exists()]
+        self.assertEqual(bad, [])
+
+
 class Export(Proj):
     def test_every_internal_link_in_the_export_resolves(self):
         out = Path(tempfile.mkdtemp())
@@ -214,8 +263,19 @@ class Server(Proj):
             st, body, h = self.req("GET", path)
             self.assertEqual(st, 200, path)
         self.assertIn("default-src 'none'", h["Content-Security-Policy"])
+        self.assertIn(f"script-src '{V.SCRIPT_HASH}'", h["Content-Security-Policy"])
         self.assertEqual(h["X-Content-Type-Options"], "nosniff")
         self.assertEqual(self.req("HEAD", "/")[1], "")
+
+    def test_row_and_commit_routes(self):
+        h = subprocess.run(["git", "-C", str(self.t), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+        with (self.t / "plan/LOG.md").open("a") as f:
+            f.write(f"| 2026-01-05 | docs | drafted | inferred:{h} |\n")
+        n = [r for r in V.Data(self.t).log if r["what"] == "drafted"][0]["n"]
+        self.assertEqual(self.req("GET", f"/log/{n}")[0], 200)
+        self.assertEqual(self.req("GET", f"/commit/{h}")[0], 200)
+        for bad in ("/log/99999", "/log/abc", "/commit/zzzz", "/commit/0000000", "/commit/../../etc"):
+            self.assertEqual(self.req("GET", bad)[0], 404, bad)
 
     def test_only_the_local_host_header_is_accepted(self):
         self.assertEqual(self.req("GET", "/", host="evil.example")[0], 403)

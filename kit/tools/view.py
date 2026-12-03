@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Read-only viewer for a project's collaboration records (DESIGN 10.1, Q13). No database, no build step, no JavaScript.
+"""Read-only viewer for a project's collaboration records (DESIGN 10.1, Q13). No database, no build step. One small inline script applies the
+LOG filters as they change; it is allowed by hash in the CSP and every page works without it.
 
     python3 tools/view.py [--root DIR] [--port 8765] [--open]     # serve on http://127.0.0.1:<port>/
     python3 tools/view.py [--root DIR] --export OUTDIR            # the same pages as static HTML (unfiltered), for sharing
 
-Pages: overview, LOG (filter by area, task, text, date), queue, usage (group by task/agent/user/model/effort/date), tasks, one page per
-task joining its doc, LOG rows, commits carrying `task:<slug>` and usage, and the document tree. Everything is re-read from the files on
+Pages: overview, LOG (filters apply as you change them), a detail page per LOG row (full text, the commit it was drafted from, the files it touched),
+queue, usage (group by task/agent/user/model/effort/date), tasks, one page per task joining its doc, LOG rows, commits carrying `task:<slug>` and usage,
+and the document tree. Everything is re-read from the files on
 each request, so the page is always current. Only counts are shown; session content is never read.
 
 Safety: binds to 127.0.0.1 only, answers GET and HEAD only, rejects a Host header that is not the local server (DNS rebinding), serves
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import base64
 import hashlib
 import html
 import json
@@ -38,6 +41,16 @@ TOKEN_COLS = ("input_uncached", "cache_read", "cache_write", "output")
 GROUPS = ("task_id", "agent", "git_user", "model", "effort", "date", "session_id")
 GROUP_LABEL = {"task_id": "task", "agent": "agent", "git_user": "user", "model": "model", "effort": "effort", "date": "day", "session_id": "session"}
 SLUG_RE = re.compile(r"task:([a-z0-9][a-z0-9._-]*)")
+HASH_RE = re.compile(r"inferred:([0-9a-f]{7,40})\b")
+# The only script the pages carry: apply the LOG filters as they change (the Filter button stays as the no-JavaScript fallback).
+SCRIPT = (
+    "document.querySelectorAll('form.f').forEach(function(f){var b=f.querySelector('button');if(b)b.hidden=true;"
+    "f.querySelectorAll('select,input[type=date]').forEach(function(e){e.addEventListener('change',function(){f.submit()})});"
+    "f.querySelectorAll('input[type=search],input[type=text]').forEach(function(e){var t;"
+    "e.addEventListener('input',function(){clearTimeout(t);t=setTimeout(function(){try{sessionStorage.setItem('collabFocus',e.name)}catch(x){}f.submit()},450)});"
+    "try{if(sessionStorage.getItem('collabFocus')===e.name){sessionStorage.removeItem('collabFocus');e.focus();var n=e.value.length;e.setSelectionRange(n,n)}}catch(x){}})});"
+)
+SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
 
 
 def esc(s) -> str:
@@ -150,6 +163,7 @@ class Data:
             title = next((l.lstrip("# ").strip() for l in body.splitlines() if l.startswith("# ")), f.stem)
             self.task_docs[slug] = {"path": f, "rel": str(f.relative_to(root)), "fm": fm, "title": title}
         self.docs = self.find_docs()
+        self.commits_ok = self.check_hashes({h for r in self.log for h in HASH_RE.findall(r["pointer"])})
         self.hook_errors = self.read_hook_errors()
         self.adoption = self.read_adoption()
 
@@ -181,6 +195,27 @@ class Data:
                 out += re.escape(pattern[i])
                 i += 1
         return "^" + out + "$"
+
+    def check_hashes(self, hashes: set) -> set:
+        if not hashes:
+            return set()
+        try:
+            r = subprocess.run(["git", "-C", str(self.root), "cat-file", "--batch-check"], input="\n".join(sorted(hashes)) + "\n",
+                               capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            return set()
+        return {h for h, line in zip(sorted(hashes), r.stdout.splitlines()) if line.endswith(" commit") or " commit " in line}
+
+    def commit(self, h: str):
+        """Details of one commit, or None. `h` must be a hex id that resolves to a commit in this project."""
+        if not re.fullmatch(r"[0-9a-f]{7,40}", h or ""):
+            return None
+        out = git(self.root, "show", "--no-patch", "--date=short", "--format=%H%x00%an%x00%ad%x00%s%x00%b", h)
+        if not out:
+            return None
+        full, author, date, subject, body = (out.split("\0", 4) + [""] * 5)[:5]
+        files = [l.split("\t") for l in git(self.root, "show", "--name-status", "--format=", h).splitlines() if "\t" in l]
+        return {"hash": full, "author": author, "date": date, "subject": subject, "body": body.strip(), "files": files}
 
     def read_hook_errors(self) -> list:
         f = self.root / ".collab" / "hook_errors.log"
@@ -240,6 +275,12 @@ class Links:
     def task(self, slug: str) -> str:
         return f"task-{self.safe(slug)}.html" if self.export else f"/task/{quote(slug)}"
 
+    def row(self, n: int) -> str:
+        return f"log-{n}.html" if self.export else f"/log/{n}"
+
+    def commit(self, h: str) -> str:
+        return f"commit-{h[:12]}.html" if self.export else f"/commit/{h}"
+
     def doc(self, rel: str):
         if self.export:
             return f"doc-{self.doc_ids[rel]}.html" if rel in self.doc_ids else None
@@ -247,14 +288,21 @@ class Links:
 
 
 # ---------------------------------------------------------------- markdown (small, safe: everything is escaped, no raw HTML)
-def inline(s: str, L: Links, base: str = "") -> str:
+def inline(s: str, L: Links, base: str = "", docs: bool = True) -> str:
     s = esc(s)
-    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+
+    def code(m):
+        t = html.unescape(m.group(1)).strip()
+        href = L.doc(t) if docs and t in L.doc_ids else None
+        return f'<a href="{esc(href)}"><code>{m.group(1)}</code></a>' if href else f"<code>{m.group(1)}</code>"
+    s = re.sub(r"`([^`]+)`", code, s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])", r"<em>\1</em>", s)
 
     def link(m):
         text, url = m.group(1), html.unescape(m.group(2))
+        if not docs:
+            return text
         if re.match(r"^https?://", url):
             return f'<a href="{esc(url)}" rel="noopener noreferrer">{text}</a>'
         target = url.split("#")[0]
@@ -347,7 +395,7 @@ code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}td{
 .pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--bad);border-color:var(--bad)}
 .note{border-left:3px solid var(--warn);background:var(--card);padding:8px 12px;margin:8px 0}.note.bad{border-color:var(--bad)}.note.ok{border-color:var(--ok)}
 form.f{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}form.f input,form.f select,form.f button{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
-.d{white-space:nowrap}.mut{color:var(--mut)}.bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle}footer{max-width:1100px;margin:24px auto;padding:0 16px;color:var(--mut);font-size:13px}
+.d{white-space:nowrap}a.row{color:inherit;text-decoration:none}a.row:hover{text-decoration:underline;color:var(--acc)}.clear{align-self:center;font-size:13px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0}.kv dt{color:var(--mut)}.kv dd{margin:0}.mut{color:var(--mut)}.bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle}footer{max-width:1100px;margin:24px auto;padding:0 16px;color:var(--mut);font-size:13px}
 blockquote{margin:8px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mut)}.empty{color:var(--mut);padding:16px 0}
 @media (max-width:600px){main{padding:12px}th,td{padding:5px 6px}
 .stack thead{display:none}.stack,.stack tbody,.stack tr,.stack td{display:block;width:100%}.stack tr{padding:8px 4px;border-bottom:1px solid var(--line)}
@@ -362,6 +410,7 @@ def layout(title: str, body: str, L: Links, active: str, data: Data) -> str:
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>{esc(title)} - {esc(data.cfg.get('project') or data.root.name)}</title><style>{CSS}</style></head><body>"
             f"<header><nav><b>{esc(data.cfg.get('project') or data.root.name)}</b>{nav}</nav></header><main>{body}</main>"
+            + (f"<script>{SCRIPT}</script>" if 'class="f"' in body else "") +
             f"<footer>Read-only view of <code>{esc(data.root.name)}</code>, {'exported' if L.export else 'read'} {stamp}. Counts only; no session content is shown.</footer></body></html>")
 
 
@@ -398,10 +447,18 @@ def cell(text: str, L: Links) -> str:
     return inline(text, L)
 
 
+def what_html(r: dict, L: Links) -> str:
+    """The row's text is the link to its detail page (so no links inside it)."""
+    return f'<a class="row" href="{esc(L.row(r["n"]))}">{inline(r["what"], L, docs=False)}</a>'
+
+
 def pointer_html(row: dict, L: Links, data: Data) -> str:
     out = inline(row["pointer"], L)
     for s in row["slugs"]:
         out = out.replace(esc("task:" + s), "task:" + task_link(s, L, data))
+    for h in HASH_RE.findall(row["pointer"]):
+        if h in data.commits_ok:
+            out = out.replace("inferred:" + h, f'inferred:<a href="{esc(L.commit(h))}"><code>{h}</code></a>')
     if row["inferred"]:
         out += ' <span class="pill warn">inferred</span>'
     return out
@@ -435,7 +492,7 @@ def page_index(data: Data, L: Links) -> str:
     b.append("<h2>Tasks by status</h2>")
     b.append(table(["status", "tasks"], [[esc(k), v] for k, v in sorted(status.items())], (1,)))
     recent = list(reversed(data.log))[:8]
-    b.append(f'<h2>Latest LOG rows</h2>' + table(["date", "area", "what", "pointer"], stack=True, rows= [[date_html(r), f'<span class="d">{esc(r["area"])}</span>', cell(r["what"], L), pointer_html(r, L, data)] for r in recent]))
+    b.append(f'<h2>Latest LOG rows</h2>' + table(["date", "area", "what", "pointer"], stack=True, rows= [[date_html(r), f'<span class="d">{esc(r["area"])}</span>', what_html(r, L), pointer_html(r, L, data)] for r in recent]))
     return layout("Overview", "".join(b), L, "index", data)
 
 
@@ -472,18 +529,71 @@ def page_log(data: Data, L: Links, q: dict) -> str:
     total, shown = len(rows), rows if q.get("all") else rows[:LOG_LIMIT]
     areas = sorted({r["area"] for r in data.log})
     opts = '<option value="">all areas</option>' + "".join(f'<option{" selected" if a == area else ""}>{esc(a)}</option>' for a in areas)
+    active = any((area, task, text, since, until, order == "asc"))
     form = ("" if L.export else
             f'<form class="f" method="get" action="/log"><select name="area" aria-label="area">{opts}</select>'
-            f'<input name="q" value="{esc(text)}" placeholder="search text" aria-label="search"><input name="task" value="{esc(task)}" placeholder="task slug" aria-label="task">'
+            f'<input type="search" name="q" value="{esc(text)}" placeholder="search text" aria-label="search">'
+            f'<input type="text" name="task" value="{esc(task)}" placeholder="task slug" aria-label="task">'
             f'<input type="date" name="since" value="{esc(since)}" aria-label="from"><input type="date" name="until" value="{esc(until)}" aria-label="to">'
             f'<select name="order" aria-label="order"><option value="">newest first</option><option value="asc"{" selected" if order == "asc" else ""}>oldest first</option></select>'
-            '<button>Filter</button></form>')
+            '<button>Filter</button>' + (f'<a class="clear" href="{esc(L.page("log"))}">Clear filters</a>' if active else "") + '</form>')
     body = [f"<h1>LOG</h1><p class=sub>{total} of {len(data.log)} rows" + (f", showing {len(shown)}" if len(shown) < total else "") + ".</p>", form]
     body.append(table(["date", "area", "what happened", "pointer"], stack=True, rows=
-                      [[date_html(r), f'<span class="d"><a href="{esc(L.page("log", area=r["area"]))}">{esc(r["area"])}</a></span>' if not L.export else f'<span class="d">{esc(r["area"])}</span>', cell(r["what"], L), pointer_html(r, L, data)] for r in shown]))
+                      [[date_html(r), f'<span class="d">{esc(r["area"])}</span>', what_html(r, L), pointer_html(r, L, data)] for r in shown]))
     if len(shown) < total and not L.export:
         body.append(f'<p><a href="{esc(L.page("log", **{**q, "all": "1"}))}">Show all {total} rows</a></p>')
     return layout("LOG", "".join(body), L, "log", data)
+
+
+def page_row(data: Data, L: Links, n: int) -> str:
+    rows = data.log
+    idx = next((i for i, r in enumerate(rows) if r["n"] == n), None)
+    if idx is None:
+        return ""
+    r = rows[idx]
+    b = [f"<h1>{esc(r['date'])} &middot; {esc(r['area'])}</h1>", f'<p style="font-size:17px">{inline(r["what"], L)}</p>']
+    b.append(f'<dl class="kv"><dt>pointer</dt><dd>{pointer_html(r, L, data)}</dd><dt>LOG line</dt><dd>{r["n"]} of <code>{esc(str(data.log_path.relative_to(data.root)))}</code></dd></dl>')
+    for h in HASH_RE.findall(r["pointer"]):
+        c = data.commit(h) if h in data.commits_ok else None
+        if c:
+            b.append(f"<h2>The commit this row was drafted from</h2>" + commit_block(c, L, data))
+    same = [x for x in rows if x is not r and x["area"] == r["area"]]
+    related = [x for s in r["slugs"] for x in rows if s in x["slugs"] and x is not r]
+    if related:
+        b.append("<h2>Other rows for the same task</h2>" + table(["date", "what"], [[date_html(x), what_html(x, L)] for x in related]))
+    nav = []
+    if idx > 0:
+        nav.append(f'<a href="{esc(L.row(rows[idx - 1]["n"]))}">&larr; previous row</a>')
+    if idx + 1 < len(rows):
+        nav.append(f'<a href="{esc(L.row(rows[idx + 1]["n"]))}">next row &rarr;</a>')
+    nav.append(f'<a href="{esc(L.page("log"))}">all rows</a>')
+    if not L.export and same:
+        nav.append(f'<a href="{esc(L.page("log", area=r["area"]))}">{len(same) + 1} rows in area {esc(r["area"])}</a>')
+    b.append("<p>" + " &middot; ".join(nav) + "</p>")
+    return layout("LOG row", "".join(b), L, "log", data)
+
+
+def commit_block(c: dict, L: Links, data: Data) -> str:
+    files = []
+    for f in c["files"]:
+        status, path = f[0][:1], f[-1]
+        link = L.doc(path) if path in L.doc_ids else None
+        label = f'<a href="{esc(link)}"><code>{esc(path)}</code></a>' if link else f"<code>{esc(path)}</code>"
+        files.append([esc({"A": "added", "M": "changed", "D": "deleted", "R": "renamed"}.get(status, status)), label])
+    return (f'<dl class="kv"><dt>commit</dt><dd><code>{esc(c["hash"][:12])}</code></dd><dt>author</dt><dd>{esc(c["author"])}, {esc(c["date"])}</dd>'
+            f'<dt>subject</dt><dd>{esc(c["subject"])}</dd></dl>' + (f"<blockquote>{esc(c['body'])}</blockquote>" if c["body"] else "")
+            + f"<h3>Files in this commit ({len(files)})</h3>" + table(["", "file (links to the current version)"], files))
+
+
+def page_commit(data: Data, L: Links, h: str) -> str:
+    c = data.commit(h)
+    if not c:
+        return ""
+    rows = [r for r in data.log if h in HASH_RE.findall(r["pointer"])]
+    b = [f"<h1>Commit {esc(c['hash'][:12])}</h1>", commit_block(c, L, data)]
+    if rows:
+        b.append("<h2>LOG rows drafted from it</h2>" + table(["date", "what"], [[date_html(x), what_html(x, L)] for x in rows]))
+    return layout("Commit " + c["hash"][:7], "".join(b), L, "log", data)
 
 
 def page_queue(data: Data, L: Links) -> str:
@@ -566,7 +676,7 @@ def page_task(data: Data, L: Links, slug: str) -> str:
                                            [(fmt(s["api_calls"]), "API calls"), (fmt(s["output"]), "output tokens"), (len({r.get("session_id") for r in u}), "sessions"),
                                             (len({r.get("git_user") for r in u}), "people")]) + "</div>")
     rows = [r for r in data.log if slug in r["slugs"]]
-    b.append(f"<h2>LOG rows ({len(rows)})</h2>" + table(["date", "area", "what", "pointer"], stack=True, rows= [[date_html(r), f'<span class="d">{esc(r["area"])}</span>', cell(r["what"], L), pointer_html(r, L, data)] for r in rows]))
+    b.append(f"<h2>LOG rows ({len(rows)})</h2>" + table(["date", "area", "what", "pointer"], stack=True, rows= [[date_html(r), f'<span class="d">{esc(r["area"])}</span>', what_html(r, L), pointer_html(r, L, data)] for r in rows]))
     commits = data.commits_for(slug)
     b.append(f"<h2>Commits carrying task:{esc(slug)} ({len(commits)})</h2>" + table(["commit", "date", "author", "subject"], [[f"<code>{esc(c[0])}</code>", esc(c[1]), esc(c[2]), esc(c[3])] for c in commits]))
     by: dict = {}
@@ -628,6 +738,12 @@ def route(data: Data, L: Links, path: str, query: dict):
         return 200, page_tasks(data, L)
     if path == "/docs":
         return 200, page_docs(data, L)
+    if re.fullmatch(r"/log/\d+", path):
+        out = page_row(data, L, int(path[5:]))
+        return (200, out) if out else (404, None)
+    if path.startswith("/commit/"):
+        out = page_commit(data, L, path[len("/commit/"):]) if path[len("/commit/"):] in data.commits_ok else ""
+        return (200, out) if out else (404, None)
     if path.startswith("/task/"):
         slug = unquote(path[len("/task/"):])
         return (200, page_task(data, L, slug)) if slug in data.slugs() else (404, None)
@@ -653,7 +769,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src '" + SCRIPT_HASH + "'; base-uri 'none'; form-action 'self'")
         self.end_headers()
         if not head_only:
             self.wfile.write(data)
@@ -697,6 +813,10 @@ def export(root: Path, out: Path) -> list:
     out.mkdir(parents=True, exist_ok=True)
     pages = {"index": page_index(data, L), "log": page_log(data, L, {"all": "1"}), "queue": page_queue(data, L), "usage": page_usage(data, L, {}),
              "tasks": page_tasks(data, L), "docs": page_docs(data, L)}
+    for r in data.log[:2000]:
+        pages[f"log-{r['n']}"] = page_row(data, L, r["n"])
+    for h in sorted(data.commits_ok)[:500]:
+        pages[f"commit-{h[:12]}"] = page_commit(data, L, h)
     for s in data.slugs():
         pages[f"task-{L.safe(s)}"] = page_task(data, L, s)
     for rel, i in L.doc_ids.items():
