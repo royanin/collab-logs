@@ -338,6 +338,17 @@ class AdditionsOnly(Repo):
         (self.t / "AGENTS.md").write_text("more\n")
         self.assertEqual(A.additions_only(self.t, "HEAD", allowed=("AGENTS.md",)), [])
 
+    def test_a_kit_file_committed_after_base_may_still_change_before_the_next_commit(self):
+        self.put("a.md")
+        self.commit()
+        base = A.git(self.t, "rev-parse", "HEAD").stdout.strip()
+        self.put("collab/new.py", "one\n")
+        self.commit("install")
+        (self.t / "collab/new.py").write_text("two\n")                 # uncommitted change to a file that did not exist at base
+        self.assertEqual(A.additions_only(self.t, base), [])
+        (self.t / "a.md").write_text("changed\n")                      # but a file that existed at base is still caught
+        self.assertEqual(A.additions_only(self.t, base), ["M a.md"])
+
     def test_committed_modification_since_base_is_caught(self):
         self.put("a.md")
         self.commit()

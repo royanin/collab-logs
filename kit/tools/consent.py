@@ -384,7 +384,7 @@ def act_drafts_preview(c: Ctx, form: dict) -> str:
     if probs or rc:
         body += '<div class="note bad"><pre>' + esc("\n".join(probs + ([msg] if msg else []))) + "</pre></div>"
     shown = "".join(f"<tr><td><code>{esc(r)}</code></td></tr>" for r in rows)
-    body += f'<div class="scroll"><table><thead><tr><th>Rows to add (kept in date order, before the existing rows)</th></tr></thead><tbody>{shown}</tbody></table></div>'
+    body += f'<div class="scroll"><table><thead><tr><th>Rows to add (put in date order among the existing rows)</th></tr></thead><tbody>{shown}</tbody></table></div>'
     if rc == 0 and not probs:
         inner = c.hidden("f", form.get("f", [])) + c.hidden("inc", form.get("inc", [])) + "".join(c.hidden(f"row{n}", form.get(f"row{n}", [])) for n in form.get("inc", []))
         body += c.form("drafts-save", inner + f'<div class="actions"><button class="go">Confirm and add to the LOG</button><a href="{esc(c.url("drafts"))}">Back</a></div>')

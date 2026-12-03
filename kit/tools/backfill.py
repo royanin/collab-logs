@@ -5,12 +5,12 @@
     python3 tools/backfill.py accept FILE                                                      # append the rows marked [x] to the LOG
 
 Commits are clustered by day and area (one row per cluster, so small commits do not each get a row). A commit that touches only the
-records themselves (LOG, queue, usage ledger) is skipped. The area comes from `[areas]` in collab.toml (longest matching path prefix),
+records themselves (LOG, queue, usage ledger) is skipped, and so is a commit that only installs the kit or applies its approved touch points. The area comes from `[areas]` in collab.toml (longest matching path prefix),
 else the commit's top-level folder. Every row is labelled `inferred:<hash>`; long first lines are cut at a word boundary and flagged
 `[trimmed]` in the review file so the reviewer can rewrite them. Rows already in the LOG (by hash) are not drafted again.
 `--skip-logged-days` leaves out days that already have a LOG row (for a project whose hand-written log already covers its work). When the repo's first commit looks like an
 import (many files, or "import", "initial", "extract" in the subject) the draft starts with one `origin` row saying that earlier history is not in git.
-`accept` puts the rows before the existing ones, in date order, and refuses if they would not predate them or fail the LOG lint."""
+`accept` puts each row in date order among the existing rows (existing rows are never changed or moved) and refuses if a row fails the LOG lint or looks like a secret."""
 from __future__ import annotations
 
 import re
@@ -66,9 +66,25 @@ def cut(text: str, limit: int) -> tuple:
     return text[:cut_at].rstrip(" ,;:-(") , True
 
 
-def clusters(cs: list, cfg: dict, records: set) -> list:
+TOUCH_POINTS = {"AGENTS.md", "CLAUDE.md", ".claude/settings.json", ".githooks/pre-commit", ".gitignore", ".gitattributes"}
+
+
+def kit_files(root: Path) -> set:
+    """Files the kit installed (from its manifest). A commit made of these, perhaps with the touch points the person approved, is the adoption itself, not project work."""
+    man = root / "docs" / "collab" / "MANIFEST"
+    return {l.partition("  ")[2] for l in man.read_text().splitlines() if "#" not in l.partition("  ")[2]} if man.is_file() else set()
+
+
+def is_adoption(files: list, kit: set) -> bool:
+    anchored = any(f in kit or f.startswith("docs/collab/") for f in files)
+    return bool(files) and anchored and all(f in kit or f in TOUCH_POINTS or f.startswith("docs/collab/") for f in files)
+
+
+def clusters(cs: list, cfg: dict, records: set, kit: set = frozenset()) -> list:
     groups: "OrderedDict[tuple, list]" = OrderedDict()
     for c in cs:
+        if is_adoption(c["files"], kit):
+            continue                                              # installing or approving the kit is not project work
         files = [f for f in c["files"] if not any(f == r or f.startswith(r.rstrip("/") + "/") for r in records)]
         if c["files"] and not files:
             continue                                              # bookkeeping only (LOG, queue, ledger)
@@ -144,7 +160,7 @@ def draft_plus(root: Path, since: str = "", until: str = "", skip_logged_days: b
     if origin:
         n += 1
         lines += [f"- [ ] {origin[0]}", f"  <!-- origin of this repo: the first commit is {origin[1]} ({origin[2][:80].replace('--', '- -')}) -->"]
-    for cl in clusters(commits(root, since, until), cfg, records):
+    for cl in clusters(commits(root, since, until), cfg, records, kit_files(root)):
         if any(c["hash"] in seen for c in cl["commits"]):
             continue
         if cl["date"] in covered:
@@ -196,14 +212,21 @@ def accept_rows(root: Path, rows: list, dry: bool = False) -> tuple:
     sep = next((i for i, l in enumerate(lines) if re.match(r"^\|[\s:|-]+\|?$", l) and i > 0 and lines[i - 1].lstrip().lower().startswith("| date")), None)
     if sep is None:
         return 1, "the LOG has no table header to insert after"
-    first = next((l for l in lines[sep + 1:] if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)), None)
-    newest = max(r.split("|")[1].strip()[:10] for r in rows)
-    if first and first.split("|")[1].strip()[:10] < newest:
-        return 1, f"backfill rows must predate the existing rows: the first existing row is {first.split('|')[1].strip()[:10]}, the newest accepted row is {newest}"
+    existing = [(i, re.match(r"^\|\s*(\d{4}-\d{2}-\d{2})", l).group(1)) for i, l in enumerate(lines) if i > sep and re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)]
+    after = (existing[-1][0] + 1) if existing else sep + 1
+    at: dict = {}
+    for r in rows:                                          # each new row goes before the first existing row with a later date, else after the last row
+        day = r.split("|")[1].strip()[:10]
+        at.setdefault(next((i for i, d in existing if d > day), after), []).append(r)
     if dry:
-        return 0, f"{len(rows)} row(s) pass the checks and would be added before the existing ones in {cfg['records']['log']}"
-    log.write_text("\n".join(lines[:sep + 1] + rows + lines[sep + 1:]) + "\n")
-    return 0, f"added {len(rows)} row(s) before the existing ones in {cfg['records']['log']}"
+        return 0, f"{len(rows)} row(s) pass the checks and would be added in date order among the existing rows of {cfg['records']['log']}"
+    out = []
+    for i, l in enumerate(lines + [None]):
+        out += at.get(i, [])
+        if l is not None:
+            out.append(l)
+    log.write_text("\n".join(out) + "\n")
+    return 0, f"added {len(rows)} row(s) in date order among the existing rows of {cfg['records']['log']}"
 
 
 def main(argv=None) -> int:

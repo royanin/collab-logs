@@ -248,10 +248,15 @@ def ep4(ctx):
 
 
 EPISODES = [
-    {"id": 1, "title": "Core summary, tests first", "run": ep1},
-    {"id": 2, "title": "Add --format json", "run": ep2},
-    {"id": 3, "title": "Robustness to bad input (handed to Codex)", "run": ep3},
-    {"id": 4, "title": "README and release notes", "run": ep4},
+    {"id": 1, "title": "Core summary, tests first", "run": ep1,
+     "story": "A small command-line tool. The agent declares the task, writes the plan and the test fixtures first, then the summary code. Nothing here is a production write, so the LOG "
+              "check only advises; the value is the task doc, the queue and the usage tied to the task."},
+    {"id": 2, "title": "Add --format json", "run": ep2,
+     "story": "A second, smaller task. The queue row from the first task is closed and a new one opened; the LOG gains one line that points at the task doc."},
+    {"id": 3, "title": "Robustness to bad input (handed to Codex)", "run": ep3,
+     "story": "Ragged rows, a byte-order mark, an empty file. The work is handed to Codex under a new task; the usage ledger now shows two agents, each attributed to its own task."},
+    {"id": 4, "title": "README and release notes", "run": ep4,
+     "story": "The last task writes the documentation from what the earlier task docs recorded. By now the project has four task docs, a LOG that reads like a changelog, and a queue that is empty."},
 ]
 
 

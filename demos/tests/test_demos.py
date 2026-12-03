@@ -185,9 +185,62 @@ class KeepingInStep(unittest.TestCase):
         self.assertEqual(json.loads((DEMOS / "a/expected/answers.json").read_text()), data_gen.expected(7))
 
     def test_the_recipes_are_inputs_only(self):
-        for d in ("a", "b"):
+        for d in ("a", "b", "c"):
             self.assertTrue((DEMOS / d / "recipe.py").is_file())
             self.assertTrue((DEMOS / d / "expected" / "answers.json").is_file())
+
+
+class DemoC_Retrofit(Generated):
+    """Demo C starts from a project with a history, its own LOG, AGENTS.md and hooks, and adopts the kit in its episodes."""
+    def test_generated_twice_is_identical_and_passes_its_check(self):
+        one, two = M.make("c", TMP / "c-one"), M.make("c", TMP / "c-two")
+        self.assertEqual(tracked(one), tracked(two))
+        self.assertEqual(M.check(one), [])
+
+    def test_the_project_history_comes_first_and_the_adoption_is_on_a_branch(self):
+        out = self.demo("c")
+        git = lambda *a: subprocess.run(["git", "-C", str(out), *a], capture_output=True, text=True).stdout
+        self.assertEqual(git("branch", "--show-current").strip(), "collab/adopt")
+        self.assertEqual(len(git("rev-list", "--count", "main").split()), 1)
+        self.assertEqual(int(git("rev-list", "--count", "main")), 21)
+        self.assertNotIn("collab", git("ls-tree", "-r", "--name-only", "main"))
+
+    def test_the_hand_written_log_is_used_in_place_and_its_rows_are_untouched(self):
+        out = self.demo("c")
+        self.assertFalse((out / "plan" / "collab").exists())
+        before = subprocess.run(["git", "-C", str(out), "show", "main:plan/LOG.md"], capture_output=True, text=True).stdout.splitlines()
+        now = (out / "plan" / "LOG.md").read_text().splitlines()
+        self.assertTrue(all(l in now for l in before))
+        self.assertIn("collab.toml", subprocess.run(["git", "-C", str(out), "ls-files"], capture_output=True, text=True).stdout)
+        self.assertNotIn("plan/LOG.md", (out / "docs/collab/MANIFEST").read_text())
+
+    def test_the_backfill_skips_logged_days_adds_an_origin_row_leaves_out_the_kits_own_commits_and_drops_what_the_reviewer_dropped(self):
+        text = (self.demo("c") / "plan" / "LOG.md").read_text()
+        inferred = [l for l in text.splitlines() if "inferred:" in l]
+        self.assertEqual(len(inferred), 12)
+        self.assertEqual(sum("#origin" in l for l in inferred), 1)
+        for gone in ("WIP export", "typo in README", "Install collab kit", "Apply the approved touch points"):
+            self.assertFalse(any(gone in l for l in inferred), gone)
+        days = [l.split("|")[1].strip() for l in text.splitlines() if l.startswith("| 2026")]
+        self.assertEqual(days, sorted(days))
+
+    def test_the_projects_own_lines_survive_in_the_touched_files(self):
+        out = self.demo("c")
+        self.assertIn("python3 -m unittest discover", (out / ".githooks/pre-commit").read_text())
+        self.assertIn("collab-pre-commit", (out / ".githooks/pre-commit").read_text())
+        self.assertIn("# tidy_shop: notes for agents", (out / "AGENTS.md").read_text())
+        self.assertIn("compileall", (out / ".claude/settings.json").read_text())
+
+    def test_a_partial_replay_passes_check_demo_too(self):
+        for n in (1, 2, 3):
+            out = M.make("c", TMP / f"c-at-{n}", at_episode=n)
+            self.assertEqual(M.check(out), [], n)
+
+    def test_check_demo_catches_a_lost_hand_written_row(self):
+        out = M.make("c", TMP / "c-tamper")
+        log = out / "plan" / "LOG.md"
+        log.write_text(log.read_text().replace("Added export_csv; starting to keep this log by hand", "edited"))
+        self.assertTrue(any("hand-written LOG row" in b for b in M.check(out)))
 
 
 @unittest.skipUnless(os.environ.get("COLLAB_SLOW"), "set COLLAB_SLOW=1 to run the extractability dry run (it runs the whole kit test suite)")

@@ -538,6 +538,14 @@ raw files, then a cleaned store, then derived tables, then a site.
 - **Tasks the demo walks through:** T1 core summary (tests first), T2 `--format json`, T3 robustness to bad rows (Codex),
   T4 exploring odd inputs in a private window, T5 README and release notes.
 
+**Built 2026-12-03 (demos for people, not only for tests).** The purpose of a demo is for a person to see what to expect, so each generated demo can be turned into a click-through
+**tour** (`demos/make_tour.py`): the project step by step from its git history, what changed at each step (your files, files the kit changed after approval, the kit's files, the records
+that grow), the new LOG rows, the task docs, a growth table, and the read-only viewer exported as it looked at each step; optional screenshots; no JavaScript; synthetic usage is stated.
+A **third demo, C `tidy_shop`**, is a retrofit: 21 commits, a hand-written LOG, its own `AGENTS.md`, pre-commit hook and Claude settings; its episodes install on a branch, approve the
+touch points, backfill (`--skip-logged-days`, an `origin` row, the kit's own commits left out, merged by date) and run a first task. The demo manifest records each episode's commits
+and story; the ledger is flushed with every commit so usage grows with the project. `demos/SCREENCAST.md` is a scene-by-scene script for recording. Live mode and the episode prompt files
+remain unbuilt; the demos are meant to move to their own repository (`git subtree split --prefix=demos`).
+
 ### 9.4 Two ways to run a demo, and how a demo repo is made
 - **Scripted, no agent (CI default).** A `fake_agent` helper writes synthetic Claude and Codex transcripts and runs the same
   edits, commits and hooks a person would. Deterministic, free, fast (the 2-minute target).

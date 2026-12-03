@@ -56,7 +56,7 @@ def main() -> int:
         if r.returncode != 0:
             raise SystemExit(f"FAIL: the kit's own tests fail on the extracted copy:\n{r.stderr[-1500:]}")
         print(f"4. kit tests on the extracted copy: {last}")
-        for demo in ("a", "b"):
+        for demo in ("a", "b", "c"):
             ext = M.make(demo, work / f"{demo}-ext", kit=kit)
             bad = M.check(ext)
             if bad:

@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import backfill as B  # noqa: E402
+import lint_log  # noqa: E402
 
 LOG = "# Log\n\n| Date | Area | What | Pointer |\n|---|---|---|---|\n| 2026-03-01 | `kit` | existing newest row | task:x |\n"
 
@@ -129,6 +130,25 @@ class SkipLoggedDays(Repo):
             self.assertIn(expect, out.getvalue())
 
 
+class KitCommits(Repo):
+    def test_commits_that_only_install_or_approve_the_kit_are_not_drafted_but_real_edits_to_the_same_files_are(self):
+        self.commit("2026-01-02", "Real work", ["src/a.py"])
+        (self.t / "docs/collab").mkdir(parents=True)
+        (self.t / "docs/collab/MANIFEST").write_text("abc  collab/task.py\nabc  docs/collab/PROTOCOL.md\nabc  AGENTS.md#collab-block\n")
+        self.commit("2026-01-03", "Install the kit", ["collab/task.py", "docs/collab/PROTOCOL.md", "docs/collab/MANIFEST"])
+        self.commit("2026-01-04", "Apply the touch points", ["AGENTS.md", ".githooks/pre-commit", "docs/collab/adoption_approvals.md"])
+        self.commit("2026-01-05", "Update the agent notes", ["AGENTS.md"])                 # a project edit to a touch-point file: still project work
+        self.commit("2026-01-06", "Mixed: kit file and source", ["collab/task.py", "src/b.py"])
+        text, n, _ = self.rows()
+        rows = [l for l in text.splitlines() if l.startswith("- [ ] |")]
+        self.assertEqual(n, 3)
+        self.assertEqual(len(rows), 3)
+        for kept in ("Real work", "Update the agent notes", "Mixed: kit file and source"):
+            self.assertTrue(any(kept in r for r in rows), kept)
+        for skipped in ("Install the kit", "Apply the touch points"):
+            self.assertFalse(any(skipped in r for r in rows), skipped)
+
+
 class Origin(Repo):
     def first(self, subject, files):
         self.commit("2026-01-02", subject, files)
@@ -188,10 +208,8 @@ class Accept(Repo):
         self.assertNotIn("not accepted", (self.t / "plan/LOG.md").read_text())
         self.assertNotIn("[trimmed]", (self.t / "plan/LOG.md").read_text())
 
-    def test_refuses_rows_that_do_not_predate_the_log_or_fail_lint_or_are_missing(self):
+    def test_refuses_rows_that_fail_lint_or_are_missing(self):
         before = (self.t / "plan/LOG.md").read_text()
-        self.review.write_text("- [x] | 2026-04-01 | `src` | too new | inferred:aaa0000 |\n")
-        self.assertEqual(B.accept(self.t, self.review)[0], 1)
         self.review.write_text("- [x] | 2026-01-01 | `src` | " + "x" * 200 + " | inferred:aaa0000 |\n")
         rc, msg = B.accept(self.t, self.review)
         self.assertEqual(rc, 1)
@@ -199,6 +217,21 @@ class Accept(Repo):
         self.review.write_text("- [ ] | 2026-01-01 | `src` | nothing marked | inferred:aaa0000 |\n")
         self.assertEqual(B.accept(self.t, self.review)[0], 1)
         self.assertEqual((self.t / "plan/LOG.md").read_text(), before)
+
+    def test_rows_are_merged_by_date_among_existing_rows_which_stay_as_they_are(self):
+        self.t.joinpath("plan/LOG.md").write_text(LOG.replace("| 2026-03-01 | `kit` | existing newest row | task:x |\n", "")
+                                                  + "| 2026-01-10 | `a` | early | task:x |\n\n### 2026-02\nsome prose\n| 2026-02-10 | `a` | middle | task:x |\n| 2026-03-01 | `a` | late | task:x |\n")
+        new = ["| 2026-01-05 | `s` | before all | inferred:aaa0001 |", "| 2026-01-20 | `s` | between one and two | inferred:aaa0002 |",
+               "| 2026-02-10 | `s` | same day as middle | inferred:aaa0003 |", "| 2026-04-01 | `s` | after all | inferred:aaa0004 |"]
+        before = (self.t / "plan/LOG.md").read_text()
+        rc, msg = B.accept_rows(self.t, list(reversed(new)))
+        self.assertEqual(rc, 0, msg)
+        after = (self.t / "plan/LOG.md").read_text().splitlines()
+        rows = [l.split("|")[3].strip() for l in after if l.startswith("| 2026")]
+        self.assertEqual(rows, ["before all", "early", "between one and two", "middle", "same day as middle", "late", "after all"])
+        self.assertEqual([l for l in after if l in before.splitlines()], before.splitlines())          # every old line is still there, in the same order
+        self.assertIn("some prose", after)
+        self.assertEqual([m for _, m in lint_log.lint(after) if "earlier than" in m], [])          # still oldest first
 
     def test_draft_command_does_not_overwrite_an_existing_review_file(self):
         self.commit("2026-01-02", "Work", ["src/a.py"])

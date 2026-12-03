@@ -61,6 +61,7 @@ class Ctx:
         self.when = "2026-01-12T09:00:00Z"
         self.installed_kit = "collab"
         self.ledger: list = []
+        self.commits: list = []          # short hash of every commit this run made, in order (the tour maps them to episodes)
 
     # clock
     def at(self, day: str, hhmm: str = "09:00") -> None:
@@ -104,8 +105,10 @@ class Ctx:
         return self.run("git", *args, check=check)
 
     def commit(self, message: str) -> None:
+        self.flush_ledger()                 # usage recorded so far goes into this commit, so the ledger grows with the project
         self.git("add", "-A")
         self.git("commit", "-q", "--no-verify", "-m", message)
+        self.commits.append(self.git("rev-parse", "--short=12", "HEAD").stdout.strip())
 
     # the framework's records
     def task_start(self, slug: str, agent: str = "any") -> None:
@@ -194,16 +197,22 @@ def make(name: str, out: Path, kit: Path | None = None, seed: int = 7, at_episod
     ctx.git("config", "user.email", IDENT["email"])
     ctx.at(mod.START_DAY, "08:00")
     mod.baseline(ctx)
-    ctx.commit("Baseline: the project before the kit")
-    ctx.at(mod.START_DAY, "08:30")
-    ctx.run(sys.executable, kit / "tools" / "adopt.py", "init", "--target", ".", "--project", mod.NAME, "--kitdir", ctx.installed_kit)
-    mod.configure(ctx)
-    ctx.commit("Install the collaboration kit (adopt.py init)")
+    if getattr(mod, "RETROFIT", False):
+        pass                              # the recipe's baseline is a whole history of its own commits; its episodes adopt the kit step by step
+    else:
+        ctx.commit("Baseline: the project before the kit")
+        ctx.at(mod.START_DAY, "08:30")
+        ctx.run(sys.executable, kit / "tools" / "adopt.py", "init", "--target", ".", "--project", mod.NAME, "--kitdir", ctx.installed_kit)
+        mod.configure(ctx)
+        ctx.commit("Install the collaboration kit (adopt.py init)")
+    log = []
     for ep in episodes[:upto]:
+        first = len(ctx.commits)
         ep["run"](ctx)
+        log.append({"id": ep["id"], "title": ep["title"], "story": ep.get("story", ""), "commits": ctx.commits[first:]})
     ctx.flush_ledger()
     manifest = {"demo": mod.NAME, "recipe": name, "recipe_hash": recipe_hash(rdir), "kit_commit": kit_commit(kit), "seed": seed, "mode": "scripted",
-                "episodes_replayed": upto, "episodes_total": len(episodes), "ledger": "synthetic (scripted mode: session ids start with demo-)",
+                "episodes_replayed": upto, "episodes_total": len(episodes), "episodes": log, "ledger": "synthetic (scripted mode: session ids start with demo-)",
                 "data_checksums": {p.relative_to(out).as_posix(): sha256(p.read_bytes()) for p in sorted((out / "data" / "raw").glob("*")) if p.is_file()}
                 if (out / "data" / "raw").is_dir() else {}}
     (out / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
@@ -233,8 +242,9 @@ def check(out: Path) -> list:
         if f"task:{slug}" not in log:
             bad.append(f"no LOG row for task {slug}")
     env = dict(os.environ, COLLAB_ROOT=str(out), PYTHONDONTWRITEBYTECODE="1")          # checking must not leave files behind
-    lint = subprocess.run([sys.executable, str(out / "collab" / "lint_log.py")], cwd=out, env=env, capture_output=True, text=True)
-    if lint.returncode != 0:
+    waiting = getattr(mod, "RETROFIT", False) and not (out / "collab" / "lint_log.py").is_file()        # a retrofit demo before its first episode has no kit yet
+    lint = subprocess.run([sys.executable, str(out / "collab" / "lint_log.py")], cwd=out, env=env, capture_output=True, text=True) if not waiting else None
+    if lint is not None and lint.returncode != 0:
         bad.append("LOG lint: " + lint.stdout.strip().splitlines()[0] if lint.stdout.strip() else "LOG lint failed")
     rows = []
     for f in sorted((out / "plan" / "usage").glob("*.csv")):
@@ -243,10 +253,11 @@ def check(out: Path) -> list:
     agents = {r["agent"] for r in rows}
     tasks = {r["task_id"] for r in rows if r["task_id"] != "unassigned"}
     complete = m["episodes_replayed"] == m["episodes_total"]
-    if m["episodes_replayed"] and (len(tasks) < m["episodes_replayed"] or (complete and len(agents) < mod.EXPECT["agents"])):
-        bad.append(f"ledger has {len(agents)} agent(s) and {len(tasks)} task(s); expected at least {mod.EXPECT['agents'] if complete else 1} and {m['episodes_replayed']}")
-    doc = subprocess.run([sys.executable, str(out / "collab" / "doctor.py")], cwd=out, env=env, capture_output=True, text=True)
-    fails = [l for l in doc.stdout.splitlines() if l.startswith("FAIL")]
+    need_tasks = mod.EXPECT["tasks"] if "tasks" in mod.EXPECT and complete else (0 if "tasks" in mod.EXPECT else m["episodes_replayed"])
+    if m["episodes_replayed"] and (len(tasks) < need_tasks or (complete and len(agents) < mod.EXPECT["agents"])):
+        bad.append(f"ledger has {len(agents)} agent(s) and {len(tasks)} task(s); expected at least {mod.EXPECT['agents'] if complete else 1} and {need_tasks}")
+    doc = subprocess.run([sys.executable, str(out / "collab" / "doctor.py")], cwd=out, env=env, capture_output=True, text=True) if not waiting else None
+    fails = [l for l in doc.stdout.splitlines() if l.startswith("FAIL")] if doc else []
     if fails:
         bad.append("doctor: " + fails[0])
     bad += mod.check(out, m)

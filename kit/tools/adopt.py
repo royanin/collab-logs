@@ -444,7 +444,8 @@ def additions_only(target: Path, base: str, allowed: tuple = ()) -> list:
     for line in git(target, "status", "--porcelain=v1", "-uall").stdout.splitlines():
         status, path = line[:2], line[3:]
         if ("M" in status or "D" in status or "R" in status) and path not in allowed and f"M {path}" not in bad and f"D {path}" not in bad:
-            bad.append(f"{status.strip()} {path}")
+            if git(target, "cat-file", "-e", f"{base}:{path}").returncode == 0:         # a file the kit added after `base` may change before it is committed
+                bad.append(f"{status.strip()} {path}")
     return sorted(set(bad))
 
 

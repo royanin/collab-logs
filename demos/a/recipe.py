@@ -287,10 +287,18 @@ def ep4(ctx):
 
 
 EPISODES = [
-    {"id": 1, "title": "Plan, then build ingest under a declared task", "run": ep1},
-    {"id": 2, "title": "Run the load (a production write with a backup)", "run": ep2},
-    {"id": 3, "title": "Derive and build the site (one task, two agents)", "run": ep3},
-    {"id": 4, "title": "Find and fix the month-bucketing bug", "run": ep4},
+    {"id": 1, "title": "Plan, then build ingest under a declared task", "run": ep1,
+     "story": "You ask the agent to build the loader. Before any code it declares a task (`task.py start`) and writes the plan in a task doc. It builds `ingest.py` with tests, "
+              "loads January, and writes down what it learned. Watch the LOG gain its first row, the queue its first item, and the usage ledger its first rows, all tied to the task."},
+    {"id": 2, "title": "Run the load (a production write with a backup)", "run": ep2,
+     "story": "Loading February and March changes `data/trips.db`, a production write. The rule in `collab.toml` says to take a backup first, and the commit hook refuses a write day "
+              "with no LOG row. The agent backs up, loads, and records the rows it skipped and why."},
+    {"id": 3, "title": "Derive and build the site (one task, two agents)", "run": ep3,
+     "story": "One task, two agents: Claude derives the monthly tables, then Codex builds the static site under the same task. Usage is attributed to the task for both. "
+              "The totals look suspicious, and the task doc says so instead of hiding it."},
+    {"id": 4, "title": "Find and fix the month-bucketing bug", "run": ep4,
+     "story": "The suspicious totals become a task of their own. The agent counts independently, finds that months were bucketed by local time instead of UTC, fixes it with a test, "
+              "and records the decision and the dead end. A new reader sees why the code is the way it is."},
 ]
 
 
