@@ -53,7 +53,7 @@ def check(root: Path, cfg: dict, today: str, staged: bool = False) -> str:
     ev = write_evidence(root, cfg, today)
     if not ev or re.search(rf"^\| {re.escape(today)} ", text, re.M):
         return ""
-    log, rev = cfg["records"]["log"], cfg["records"]["reviews"]
+    log, rev = cfg["records"]["log"], cfg["records"]["tasks"]
     return (f"A production write happened today ({today}: {ev}) but {log} has no row starting \"| {today} \". Append one row "
             f"(~{cfg['log']['row_max_chars']} chars, detail in {rev}/, pointer cell with task:<slug>) and update the matching "
             f"row in {cfg['records']['queue']}.")

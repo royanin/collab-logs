@@ -231,7 +231,7 @@ docs/collab/PROTOCOL.md      # framework rules, versioned, replaced on `upgrade`
 .claude/settings.json        # Stop and SessionEnd hooks
 plan/LOG.md                  # one line per event (growing)
 plan/open_work_next.md       # the queue / issues registry (growing)
-plan/review/                 # task docs ("fact files"), one per task (growing; folder name open, see 14)
+plan/tasks/                  # task docs ("fact files"), one per task (renamed from plan/review, section 15, 2026-12-03)
 plan/usage/                  # <yyyy-mm>_<git user>.csv and tasks.jsonl (committed)
 .collab/                     # LOCAL, gitignored: private windows, state, caches
 ```
@@ -255,7 +255,7 @@ project = "origin"
 [records]
 log = "plan/LOG.md"
 queue = "plan/open_work_next.md"
-reviews = "plan/review"
+tasks = "plan/tasks"
 usage = "plan/usage"
 
 [log]
@@ -339,7 +339,7 @@ warning or blocking by `log.enforce`; `doctor` reports the whole file. That ever
 
 ### 6.7 Task docs (the "fact files")
 
-**Lifecycle.** `collab task start <slug>` creates `plan/review/<date>_<slug>.md` from a template, if none exists,
+**Lifecycle.** `collab task start <slug>` creates `plan/tasks/<date>_<slug>.md` from a template, if none exists,
 with `status: planned`, and records the path in the journal. The agent fills the plan before doing the work. As work
 proceeds the doc is updated in the same commits as the code or data change. `collab task end` asks for a closing
 status (`done | abandoned | superseded`) and checks the doc has a Result section.
@@ -660,7 +660,7 @@ Who does each step: **T** = tool (deterministic, no tokens), **A** = agent (Clau
 | 5 | **Backfill (optional, costly, bounded):** build the LOG, queue, task docs and a proposal for the structural files from the inventory's sources, tiered as in 10.2, with a cost estimate approved first and a `--since` window | A | Drafts labeled `inferred`, on the branch | H approves the estimate |
 | 6 | **Review the drafts:** accept, edit or reject each row and doc; record the counts | H (A assists) | Final records | H merges the branch |
 | 7 | **Switch on:** start the first real task, run `doctor`, keep warn-only for an agreed period, then set `enforce = true` | H | Adoption status `done` | |
-| 8 | **Observe:** the friction log (11.5) is kept throughout, not only at the end | A + H | `plan/review/*_adoption_observations.md` | |
+| 8 | **Observe:** the friction log (11.5) is kept throughout, not only at the end | A + H | `plan/tasks/*_adoption_observations.md` | |
 
 **11.3a One-shot approvals.** Instead of asking at each step, step 1 ends by producing one numbered **approval list** and the person
 answers once ("approve all", or "approve 1-6, skip 4"). Every item names exactly what it covers:
@@ -690,7 +690,7 @@ per-source approval (Q7), is read-only, produces only `inferred` rows, and is ne
 
 ### 11.5 Observation protocol ("watch the loading")
 The retrofit rehearsal on this repo is the first run of the process, so we record what happens as it happens, in a task doc
-`plan/review/<date>_adoption_observations.md` with one row per finding: step, what the agent expected, what happened, severity,
+`plan/tasks/<date>_adoption_observations.md` with one row per finding: step, what the agent expected, what happened, severity,
 proposed fix, queue row. Also captured:
 - every file touched, and the 11.1 diff check result (the expected count of modified or deleted files is 0);
 - time and tokens per step (by hand until the ledger is installed, then from it);
@@ -931,7 +931,7 @@ source text is data, never instructions; a secrets scan runs before anything is 
 - **Transcript retention** (Claude's default is 30 days) means a late sweep loses data. The Stop hook plus pre-commit make this unlikely, but `doctor` should warn if the oldest unrecorded transcript is near expiry.
 - **Windows** support is untested (paths, hooks, shell scripts). Decide whether v0.1 is macOS and Linux only.
 - **Commit-history pollution:** the ledger CSV changes on nearly every commit. Acceptable, but consider whether adopters want it on a separate branch or ignored.
-- **Naming** is undecided; **license (MIT) and hosting (GitHub)** were stated by the owner on 2026-12-03 (section 15). So is whether task docs stay in `plan/review/` (the origin project today) or move to a `plan/tasks/` folder; the name "review" fits closed reviews better than living plans.
+- **Naming** is undecided; **license (MIT) and hosting (GitHub)** were stated by the owner on 2026-12-03 (section 15). Task docs moved from `plan/review/` to `plan/tasks/` (built 2026-12-03: config key `records.tasks`; a project that still has `plan/review/` or the old `reviews` key keeps working).
 - **Issues registry:** the origin project's `open_work_next.md` is a queue of rows (D3, E9...), which I have treated as the issues registry. If a separate registry with per-issue ids and states is wanted, it needs its own schema and lint.
 - **Who may see what:** per-user ledger files expose work patterns to anyone with repo access; the privacy section limits but does not remove this. Decide the default for team repos.
 - **Owner decisions still open:** (a) the second adopter after the origin project (suggested: a sibling project); (e) whether `git subtree split` or `filter-repo` is the extraction tool; (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters; ledger date basis, UTC or local (11.9 row 11); whether a separate repo for sample material is needed once the demos exist (11.10, option c). Settled: the demo dataset (bundled, seeded, committed, no download).

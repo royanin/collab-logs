@@ -50,10 +50,10 @@ class Status(Repo):
         self.assertIn("80%", lv[1])
 
     def test_stale_open_task_docs_but_not_closed_ones(self):
-        (self.t / "plan/review").mkdir(parents=True)
-        old = self.t / "plan/review/2026-01-01-old.md"
+        (self.t / "plan/tasks").mkdir(parents=True)
+        old = self.t / "plan/tasks/2026-01-01-old.md"
         old.write_text("---\ntask: old\nstatus: in-progress\n---\n# Old\n")
-        done = self.t / "plan/review/2026-01-01-done.md"
+        done = self.t / "plan/tasks/2026-01-01-done.md"
         done.write_text("---\ntask: done\nstatus: done\n---\n# Done\n")
         past = time.time() - 40 * 86400
         for f in (old, done):

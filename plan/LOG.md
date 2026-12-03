@@ -12,7 +12,7 @@ tail -25 plan/LOG.md                 # what happened recently
 ## Conventions
 
 - **A row is one line, about 150 characters or less:** `| yyyy-mm-dd | \`area\` | what happened | pointer |`. Numbers and
-  reasoning go in a task doc under `plan/review/`; the pointer cell names it and carries `task:<slug>`.
+  reasoning go in a task doc under `plan/tasks/`; the pointer cell names it and carries `task:<slug>`.
 - **No paragraphs, no headed sections, no bold blocks in this file.** Format drift is the usual way a log dies: rows grow
   until nobody can scan them. Two queries must keep working: `grep '^| <date>'` returns a day's rows, `tail -25` about 25 rows.
 - **Date** is when the work landed, not when it was written up. **Area** is a filter tag, not an authority.
@@ -52,5 +52,6 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-02 | `meta` | Export swept into commits by a directory git add; untracked again, purge awaits owner | task:2026-12-02-build-backlog |
 | 2026-12-03 | `meta` | Owner stated GitHub, MIT, download-and-run; demos leaning separate repo; recorded in DESIGN 15, queue, RESUME | task:2026-12-02-build-backlog |
 | 2026-12-03 | `meta` | Export purged from local history at owner's go-ahead; demos separate, publish by subtree split, dogfood later | task:2026-12-02-build-backlog |
-| 2026-12-03 | `meta` | Decided: macOS/Linux only, UTC dates, plan/review to plan/tasks (G1), ledger default keeps task attribution | task:2026-12-02-build-backlog |
+| 2026-12-03 | `meta` | Decided: macOS/Linux only, UTC dates, plan/tasks to plan/tasks (G1), ledger default keeps task attribution | task:2026-12-02-build-backlog |
 | 2026-12-03 | `meta` | Decided: name stays collab-kit; second adopter is a generated messy-history repo (H1) | task:2026-12-02-build-backlog |
+| 2026-12-03 | `kit` | G1: task docs move to plan/tasks (config records.tasks); old folder and key still honoured; 7 tests | task:2026-12-02-build-backlog |

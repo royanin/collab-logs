@@ -138,7 +138,7 @@ class Data:
         self.cfg = K.load(root)
         rec = self.cfg["records"]
         self.log_path, self.queue_path = root / rec["log"], root / rec["queue"]
-        self.reviews, self.usage_dir = root / rec["reviews"], root / rec["usage"]
+        self.reviews, self.usage_dir = root / rec["tasks"], root / rec["usage"]
         self.log = parse_log(self.log_path.read_text(errors="replace")) if self.log_path.is_file() else []
         self.queue_text = self.queue_path.read_text(errors="replace") if self.queue_path.is_file() else ""
         self.queue_tables = parse_tables(self.queue_text)

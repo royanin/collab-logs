@@ -173,7 +173,7 @@ class Tasks(Project):
         self.assertEqual(T.main(["start", "2026-01-15-demo", "--agent", "claude"]), 0)
         ev = C.load_events()
         self.assertEqual((ev[-1]["event"], ev[-1]["task"], ev[-1]["agent"]), ("start", "2026-01-15-demo", "claude"))
-        doc = self.root / "plan/review/2026-01-15-demo.md"
+        doc = self.root / "plan/tasks/2026-01-15-demo.md"
         self.assertTrue(doc.exists())
         self.assertIn("task: 2026-01-15-demo opened ", doc.read_text())
         doc.write_text("edited\n")

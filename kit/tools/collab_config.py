@@ -25,7 +25,7 @@ class ConfigError(ValueError):
 
 DEFAULTS: dict = {
     "project": "",
-    "records": {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "reviews": "plan/review", "usage": "plan/usage"},
+    "records": {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "tasks": "plan/tasks", "usage": "plan/usage"},
     "log": {"row_max_chars": 150, "enforce": False},
     # A "production write" is anything that makes a LOG row mandatory for today. Patterns are relative to the project
     # root, may contain {today} (YYYY-MM-DD), and may point outside it. `command` (exit 0 = a write happened) is an alternative.
@@ -200,6 +200,20 @@ def load(root: Path | None = None) -> dict:
                 cfg[k].update(v)
             else:
                 cfg[k] = v
+    return _legacy_task_folder(root, cfg, user_records=(user.get("records", {}) if path.exists() else {}))
+
+
+def _legacy_task_folder(root: Path, cfg: dict, user_records: dict) -> dict:
+    """The task-doc folder was `plan/review` before 2026-12-03 (config key `reviews`). A project that still uses it keeps working:
+    an explicit `reviews` key is honoured, and with no explicit setting an existing `plan/review` is used while `plan/tasks` is absent."""
+    rec = cfg["records"]
+    legacy = rec.pop("reviews", None)
+    if "tasks" in user_records:
+        return cfg
+    if legacy:
+        rec["tasks"] = legacy
+    elif not (root / rec["tasks"]).is_dir() and (root / "plan/review").is_dir():
+        rec["tasks"] = "plan/review"
     return cfg
 
 

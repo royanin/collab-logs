@@ -144,11 +144,11 @@ class Ctx:
                     w.writerow(r)
 
     def task_doc(self, slug: str, title: str, status: str, queue: str, goal: str, plan: str, work: list, result: str, decisions: str, open_items: str) -> None:
-        opened = self.read(f"plan/review/{slug}.md").split("opened:")[1].split("\n")[0].strip() if (self.out / f"plan/review/{slug}.md").exists() else self.today
+        opened = self.read(f"plan/tasks/{slug}.md").split("opened:")[1].split("\n")[0].strip() if (self.out / f"plan/tasks/{slug}.md").exists() else self.today
         text = (f"---\ntask: {slug}\nstatus: {status}\nowner: {IDENT['name']}\nqueue: {queue}\nopened: {opened}\n---\n# {title}\n\n"
                 f"## Goal and success criteria\n{goal}\n\n## Plan\n{plan}\n\n## Log of work\n" + "".join(f"- {w}\n" for w in work) +
                 f"\n## Result\n{result}\n\n## Decisions and dead ends\n{decisions}\n\n## Open items\n{open_items}\n")
-        self.write(f"plan/review/{slug}.md", text)
+        self.write(f"plan/tasks/{slug}.md", text)
 
 
 def load_recipe(name: str):
@@ -223,7 +223,7 @@ def check(out: Path) -> list:
     mod, rdir = load_recipe(m["recipe"])
     if m["recipe_hash"] != recipe_hash(rdir):
         bad.append("the recipe changed since this demo was generated (recipe hash differs)")
-    docs = sorted((out / "plan" / "review").glob("*.md")) if (out / "plan" / "review").is_dir() else []
+    docs = sorted((out / "plan" / "tasks").glob("*.md")) if (out / "plan" / "tasks").is_dir() else []
     open_docs = [d.name for d in docs if "status: done" not in d.read_text()[:300]]
     if m["episodes_replayed"] == m["episodes_total"] and open_docs:
         bad.append(f"task docs not closed: {', '.join(open_docs)}")

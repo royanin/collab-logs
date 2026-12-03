@@ -72,7 +72,7 @@ def checks(root: Path, days: int = 14) -> list:
         add("OK", "unassigned usage", "no usage recorded yet")
     stale_days = int(cfg["status"]["stale_task_days"])
     stale = []
-    reviews = root / rec["reviews"]
+    reviews = root / rec["tasks"]
     for f in sorted(reviews.glob("*.md")) if reviews.is_dir() else []:
         text = f.read_text(errors="replace")
         st = re.search(r"^status:\s*([\w-]+)", text, re.M)
@@ -88,7 +88,7 @@ def checks(root: Path, days: int = 14) -> list:
     r = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "-uall"], capture_output=True, text=True)
     for line in r.stdout.splitlines():
         rel = line[3:].strip()
-        if any(rel == p or rel.startswith(p.rstrip("/") + "/") for p in (rec["log"], rec["queue"], rec["usage"], rec["reviews"])):
+        if any(rel == p or rel.startswith(p.rstrip("/") + "/") for p in (rec["log"], rec["queue"], rec["usage"], rec["tasks"])):
             f = root / rel
             if f.exists() and (time.time() - f.stat().st_mtime) / 3600 >= hours:
                 dirty.append(rel)

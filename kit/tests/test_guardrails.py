@@ -18,7 +18,7 @@ import check_log_row as CR  # noqa: E402
 from test_adopt import Repo  # noqa: E402
 
 MENTION = re.compile(r"\b(demos|plan)/[A-Za-z0-9_.*{}<>/-]*")
-DEFAULT_PLAN = re.compile(r"^plan/(LOG\.md|open_work_next\.md|usage.*|review.*|collab/.*)?$")        # the documented default record locations
+DEFAULT_PLAN = re.compile(r"^plan/(LOG\.md|open_work_next\.md|usage.*|tasks.*|review.*|collab/.*)?$")        # the documented default record locations
 ALLOWED_DEMOS = {"demos/**"}                                                                            # the `[inventory] ignore` default
 README_ONLY = {"demos/examples/task_doc_example.md"}                                                     # a pointer in the kit README
 
@@ -37,7 +37,7 @@ class Z2_NoHiddenDependency(unittest.TestCase):
         self.assertEqual(bad, [], "kit files must not depend on this repo's demos/ or plan/ (only documented defaults are allowed)")
 
     def test_the_guard_itself_distinguishes_defaults_from_dependencies(self):
-        for ok in ("plan/LOG.md", "plan/usage/x.csv", "plan/review/", "plan/collab/LOG.md", "plan/"):
+        for ok in ("plan/LOG.md", "plan/usage/x.csv", "plan/tasks/", "plan/collab/LOG.md", "plan/"):
             self.assertTrue(DEFAULT_PLAN.match(ok), ok)
         for bad in ("plan/notes/mine.md", "plan/DESIGN.md", "plan/anything.md"):
             self.assertIsNone(DEFAULT_PLAN.match(bad), bad)

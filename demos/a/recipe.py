@@ -202,7 +202,7 @@ def ep1(ctx):
                  f"January is in `data/trips.db`. {real}", "Made `--since` required instead of defaulting to the epoch: a default would silently reload everything (the lesson from the project this kit came from). "
                  "Dead end: deduplicating by whole row; the duplicate trip is identical, so the id is enough for this data.", "- Load February and March (needs a backup first).")
     ctx.log_row("ingest", "Built ingest.py with tests; loaded January into data/trips.db", f"task:{slug}")
-    ctx.queue_set([("A1", "Load February and March", "open", "back up the db, then ingest --since 2026-02", f"`plan/review/{slug}.md`")])
+    ctx.queue_set([("A1", "Load February and March", "open", "back up the db, then ingest --since 2026-02", f"`plan/tasks/{slug}.md`")])
     ctx.task_end("claude")
     ctx.usage("claude", slug, "claude-sonnet-5-5", "medium", 22 + ctx.seed % 5, (180, 41_000, 9_500, 6_200), "a1")
     ctx.commit("Build ingest and load January")
@@ -211,7 +211,7 @@ def ep1(ctx):
 def ep2(ctx):
     slug = "2026-01-13-load-feb-mar"
     _start(ctx, "2026-01-13", "09:00", slug)
-    ctx.write(f"plan/review/{slug}.md", ctx.read(f"plan/review/{slug}.md").replace("# <title>", "# Load February and March"))
+    ctx.write(f"plan/tasks/{slug}.md", ctx.read(f"plan/tasks/{slug}.md").replace("# <title>", "# Load February and March"))
     ctx.at("2026-01-13", "09:20")
     ctx.run("cp", "data/trips.db", f"data/trips.db.bak-{ctx.today}-pre-feb-mar")
     refused = ctx.run(sys.executable, "pipeline/ingest.py", "--since", "2026-02", check=False)
@@ -224,7 +224,7 @@ def ep2(ctx):
                  "Dead end: loading without the backup; the tool refuses (exit " + str(refused.returncode) + ") when it is missing, which is the rule working as intended.",
                  "- Derive monthly tables and build the site.")
     ctx.log_row("ingest", "Loaded February and March after a backup; 1 duplicate and 3 malformed rows skipped", f"task:{slug}")
-    ctx.queue_set([("A1", "Load February and March", "done", "", f"`plan/review/{slug}.md`"), ("A2", "Derive monthly tables and build the site", "open", "write derive.py and build_site.py", "")])
+    ctx.queue_set([("A1", "Load February and March", "done", "", f"`plan/tasks/{slug}.md`"), ("A2", "Derive monthly tables and build the site", "open", "write derive.py and build_site.py", "")])
     ctx.task_end("claude")
     ctx.usage("claude", slug, "claude-sonnet-5-5", "medium", 9, (90, 18_000, 3_000, 2_100), "a2")
     ctx.commit("Load February and March")
@@ -250,7 +250,7 @@ def ep3(ctx):
                  f"Tables and site built. Monthly counts as first derived: {d}. **Suspicious:** every month has the same count, and January has a trip that started at 23:40 on the 31st.",
                  "Decision: bucket by the month as written for now; revisit (see the next task).", "- Check month bucketing: local month vs UTC month.")
     ctx.log_row("site", "Derived monthly tables; Codex built the static site (task spans two agents)", f"task:{slug}")
-    ctx.queue_set([("A1", "Load February and March", "done", "", "`plan/review/2026-01-13-load-feb-mar.md`"), ("A2", "Derive monthly tables and build the site", "done", "", f"`plan/review/{slug}.md`"),
+    ctx.queue_set([("A1", "Load February and March", "done", "", "`plan/tasks/2026-01-13-load-feb-mar.md`"), ("A2", "Derive monthly tables and build the site", "done", "", f"`plan/tasks/{slug}.md`"),
                    ("A3", "Check month bucketing: local vs UTC", "open", "compare derive output against an independent count", "")])
     ctx.task_end("claude")
     ctx.task_end("codex")
@@ -279,8 +279,8 @@ def ep4(ctx):
                  "Decision: report by UTC month and say so on the site. Dead end: shifting the trips back to local time; there is no single local zone for all riders.",
                  "- Say 'UTC' in the site's chart title (small).")
     ctx.log_row("derive", "Fixed month bucketing to UTC; totals now match an independent count", f"task:{slug}")
-    ctx.queue_set([("A1", "Load February and March", "done", "", "`plan/review/2026-01-13-load-feb-mar.md`"), ("A2", "Derive monthly tables and build the site", "done", "", "`plan/review/2026-01-14-derive-and-site.md`"),
-                   ("A3", "Check month bucketing: local vs UTC", "done", "", f"`plan/review/{slug}.md`"), ("A4", "Label the site chart as UTC", "open", "one-line change in build_site.py", "")])
+    ctx.queue_set([("A1", "Load February and March", "done", "", "`plan/tasks/2026-01-13-load-feb-mar.md`"), ("A2", "Derive monthly tables and build the site", "done", "", "`plan/tasks/2026-01-14-derive-and-site.md`"),
+                   ("A3", "Check month bucketing: local vs UTC", "done", "", f"`plan/tasks/{slug}.md`"), ("A4", "Label the site chart as UTC", "open", "one-line change in build_site.py", "")])
     ctx.task_end("claude")
     ctx.usage("claude", slug, "claude-sonnet-5-5", "high", 12, (110, 26_000, 4_000, 3_300), "a4")
     ctx.commit("Fix month bucketing to UTC")

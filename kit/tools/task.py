@@ -11,7 +11,7 @@
 
 The slug is the join key: put `task:<slug>` in the pointer cell of the LOG row for that work. A task may span many
 sessions, users and agents; a session may hold many tasks (usage is attributed per API request, by timestamp).
-`start` also creates the task doc (config `records.reviews`, from the template at `tasks.template`) with status `planned`,
+`start` also creates the task doc (config `records.tasks`, from the template at `tasks.template`) with status `planned`,
 unless one exists: write the plan in it BEFORE doing the work."""
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ import usage_common as C  # noqa: E402
 
 def task_doc_path(slug: str, today: str) -> Path:
     name = slug if re.match(r"^\d{4}-\d{2}-\d{2}", slug) else f"{today}_{slug}"
-    return C.ROOT / C.CFG["records"]["reviews"] / f"{name}.md"
+    return C.ROOT / C.CFG["records"]["tasks"] / f"{name}.md"
 
 
 def create_task_doc(slug: str, user: str, agent: str, today: str) -> str:

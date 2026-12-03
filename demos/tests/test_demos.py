@@ -127,7 +127,7 @@ class Checks(Generated):
 
     def test_the_story_is_what_the_design_says(self):
         a = self.demo("a")
-        docs = sorted(p.name for p in (a / "plan/review").glob("*.md") if p.name != ".gitkeep")
+        docs = sorted(p.name for p in (a / "plan/tasks").glob("*.md") if p.name != ".gitkeep")
         self.assertEqual(len(docs), 4)
         self.assertTrue(list((a / "data").glob("trips.db.bak-*-pre-feb-mar")))
         agents = {l.split(",")[1] for f in (a / "plan/usage").glob("*.csv") for l in f.read_text().splitlines()[1:]}
@@ -146,7 +146,7 @@ class Checks(Generated):
         log.write_text("\n".join(l for l in text.splitlines() if "load-feb-mar" not in l) + "\n")
         self.assertTrue(any("no LOG row for task 2026-01-13-load-feb-mar" in b for b in M.check(out)))
         log.write_text(text)
-        doc = out / "plan/review/2026-01-12-bike-share-ingest.md"
+        doc = out / "plan/tasks/2026-01-12-bike-share-ingest.md"
         doc.write_text(doc.read_text().replace("status: done", "status: in-progress", 1))
         self.assertTrue(any("not closed" in b for b in M.check(out)))
 
@@ -164,13 +164,13 @@ class AtEpisode(Generated):
         out = M.make("a", TMP / "mid", at_episode=3)
         m = json.loads((out / M.MANIFEST).read_text())
         self.assertEqual((m["episodes_replayed"], m["episodes_total"]), (2, 4))
-        self.assertEqual(len(list((out / "plan/review").glob("2026-*.md"))), 2)
+        self.assertEqual(len(list((out / "plan/tasks").glob("2026-*.md"))), 2)
         self.assertFalse((out / "site").exists())
         self.assertEqual(M.check(out), [])                        # a partial demo passes its partial check
 
     def test_at_episode_one_is_just_the_kit_installed(self):
         out = M.make("b", TMP / "start", at_episode=1)
-        self.assertEqual(list((out / "plan/review").glob("2026-*.md")), [])
+        self.assertEqual(list((out / "plan/tasks").glob("2026-*.md")), [])
         self.assertEqual(M.check(out), [])
 
 

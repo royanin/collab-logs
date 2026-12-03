@@ -18,7 +18,7 @@ LOG = """# Project log
 | Date | Area | What happened | Pointer |
 |---|---|---|---|
 | 2026-01-02 | `data` | first row with `code` and **bold** | task:2026-01-02-alpha |
-| 2026-01-03 | infra | <script>alert(1)</script> & more | task:2026-01-03-beta; `plan/review/x.md` |
+| 2026-01-03 | infra | <script>alert(1)</script> & more | task:2026-01-03-beta; `plan/tasks/x.md` |
 | 2026-09-08/09 | `qa` | a date range row | L123 |
 | 2026-01-04 | docs | pipe | inside the text | inferred:abc1234 |
 not a row
@@ -27,7 +27,7 @@ QUEUE = """# Open work
 ## Section
 | ID | Item | Status | Next step | Task doc |
 |---|---|---|---|---|
-| A1 | do it | open | now | `plan/review/2026-01-02-alpha.md` |
+| A1 | do it | open | now | `plan/tasks/2026-01-02-alpha.md` |
 | B2 | later | open | soon | |
 Free prose after the table.
 """
@@ -58,8 +58,8 @@ def sh(cwd, *cmd):
 class Proj(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp()).resolve()
-        for rel, text in {"plan/LOG.md": LOG, "plan/open_work_next.md": QUEUE, "plan/review/2026-01-02-alpha.md": DOC,
-                          "plan/review/_TEMPLATE.md": "---\ntask: {{task}}\n---\n# t\n", "README.md": "# Hello\n",
+        for rel, text in {"plan/LOG.md": LOG, "plan/open_work_next.md": QUEUE, "plan/tasks/2026-01-02-alpha.md": DOC,
+                          "plan/tasks/_TEMPLATE.md": "---\ntask: {{task}}\n---\n# t\n", "README.md": "# Hello\n",
                           "templates/LOG.md": "# sample\n", ".hidden/secret.md": "secret\n",
                           "plan/usage/2026-01_sam.csv": HEAD + "\n"
                           "2026-01-02,claude,Sam,sam,S1,2026-01-02-alpha,claude-x,medium,3,10,300,100,50,5,9,2026-01-02T10:00:00Z,2026-01-02T10:05:00Z,main,1\n"

@@ -157,7 +157,7 @@ def main(argv=None) -> int:
             opt = {a[i]: a[i + 1] for i in range(1, len(a) - 1, 2) if a[i].startswith("--")}
             text, n, trimmed = draft(root, opt.get("--since", ""), opt.get("--until", ""))
             cfg = K.load(root)
-            out = Path(opt["--out"]) if "--out" in opt else root / cfg["records"]["reviews"] / f"{date.today().isoformat()}_backfill_drafts.md"
+            out = Path(opt["--out"]) if "--out" in opt else root / cfg["records"]["tasks"] / f"{date.today().isoformat()}_backfill_drafts.md"
             if out.exists():
                 print(f"{out} exists; not overwriting (use --out)", file=sys.stderr)
                 return 1

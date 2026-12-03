@@ -167,7 +167,7 @@ def inventory_md(inv: dict) -> str:
 class Plan:
     def __init__(self, target: Path, kitdir: str, project: str, status: str):
         self.target, self.kitdir, self.project, self.status = target, kitdir, project, status
-        self.records = {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "reviews": "plan/review", "usage": "plan/usage"}
+        self.records = {"log": "plan/LOG.md", "queue": "plan/open_work_next.md", "tasks": "plan/tasks", "usage": "plan/usage"}
         self.relocated: dict = {}
         self.writes: dict = {}              # dest -> (bytes, mode)
         self.proposals: list = []           # touch points: {"path", "why", "kind", "new" (text), "old" (text or None)}
@@ -241,6 +241,8 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     else:
         for key in ("log", "queue"):
             p.records[key] = relocate(p, key, p.records[key])
+        if (target / "plan/review").is_dir() and not (target / p.records["tasks"]).is_dir():
+            p.records["tasks"] = "plan/review"      # an existing project keeps its task-doc folder
     # code, hooks
     for name in CODE:
         add_write(p, f"{kitdir}/{name}", rewrite((HERE / name).read_text(), p).encode(), 0o755 if name == "doctor.py" else 0o644)
@@ -257,7 +259,7 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
         add_write(p, dest, read_tmpl(tmpl, p).encode())
     add_write(p, p.records["log"], read_tmpl("LOG.md.tmpl", p).encode())
     add_write(p, p.records["queue"], read_tmpl("open_work_next.md.tmpl", p).encode())
-    add_write(p, f"{p.records['reviews']}/.gitkeep", b"")
+    add_write(p, f"{p.records['tasks']}/.gitkeep", b"")
     if with_ci or ".github/workflows/collab.yml" in read_manifest(target)[0]:
         add_write(p, ".github/workflows/collab.yml", read_tmpl("collab_ci.yml.tmpl", p).encode())
     # touch points: create when absent, propose when present
@@ -574,7 +576,7 @@ def upgrade(target: Path, dry: bool = False) -> tuple:
         return 1, ["not installed here: there is no docs/collab/MANIFEST"]
     kitdir, project, status = installed_state(target)
     p = build(target, kitdir, project, status)
-    records = {p.records["log"], p.records["queue"], f"{p.records['reviews']}/.gitkeep"}
+    records = {p.records["log"], p.records["queue"], f"{p.records['tasks']}/.gitkeep"}
     msgs, newman = [], dict(files)
     for rel, (data, mode) in sorted(p.desired.items()):
         if rel in PROJECT_OWNED or rel in records:
@@ -635,7 +637,7 @@ def drift(target: Path) -> list:
         return ["not installed: no docs/collab/MANIFEST"]
     kitdir, project, status = installed_state(target)
     p = build(target, kitdir, project, status, with_ci=".github/workflows/collab.yml" in files)
-    records = {p.records["log"], p.records["queue"], f"{p.records['reviews']}/.gitkeep"}
+    records = {p.records["log"], p.records["queue"], f"{p.records['tasks']}/.gitkeep"}
     out = []
     for rel, (data, _) in sorted(p.desired.items()):
         if rel in PROJECT_OWNED or rel in records:
@@ -652,7 +654,7 @@ def remove(target: Path, yes: bool) -> tuple:
         return 1, ["nothing to remove: there is no docs/collab/MANIFEST"]
     kitdir, project, status = installed_state(target)
     p = build(target, kitdir, project, status)
-    records = {p.records["log"], p.records["queue"], f"{p.records['reviews']}/.gitkeep"}
+    records = {p.records["log"], p.records["queue"], f"{p.records['tasks']}/.gitkeep"}
     msgs, left = [], {}
     for rel, h in sorted(files.items()):
         dest = target / rel

@@ -178,7 +178,7 @@ def ep1(ctx):
                  "Decision: `csv.DictReader` for the first version because it is the shortest path; it cannot handle ragged rows or a byte-order mark (see the robustness task).",
                  "- `--format json`.\n- Robustness: ragged rows, byte-order mark, empty file.")
     ctx.log_row("core", "Core summary built tests-first on the clean fixture", f"task:{slug}")
-    ctx.queue_set([("B1", "Core summary", "done", "", f"`plan/review/{slug}.md`"), ("B2", "`--format json`", "open", "add the flag and a test", ""),
+    ctx.queue_set([("B1", "Core summary", "done", "", f"`plan/tasks/{slug}.md`"), ("B2", "`--format json`", "open", "add the flag and a test", ""),
                    ("B3", "Robustness: ragged rows, BOM, empty file", "open", "hand to Codex", "")])
     ctx.task_end("claude")
     ctx.usage("claude", slug, "claude-sonnet-5-5", "medium", 14, (120, 26_000, 5_000, 3_600), "b1")
@@ -197,7 +197,7 @@ def ep2(ctx):
     ctx.task_doc(slug, "JSON output", "done", "B2", goal, plan, ["Added `--format json`; the new test parses the output and passes."],
                  "`python3 csvpeek.py --format json file.csv` works.", "Dead end: a `--json` flag; `--format` leaves room for more formats.", "- Robustness (next).")
     ctx.log_row("core", "Added --format json with a test", f"task:{slug}")
-    ctx.queue_set([("B1", "Core summary", "done", "", "`plan/review/2026-02-02-core-summary.md`"), ("B2", "`--format json`", "done", "", f"`plan/review/{slug}.md`"),
+    ctx.queue_set([("B1", "Core summary", "done", "", "`plan/tasks/2026-02-02-core-summary.md`"), ("B2", "`--format json`", "done", "", f"`plan/tasks/{slug}.md`"),
                    ("B3", "Robustness: ragged rows, BOM, empty file", "open", "hand to Codex", "")])
     ctx.task_end("claude")
     ctx.usage("claude", slug, "claude-sonnet-5-5", "low", 6, (60, 12_000, 2_000, 1_100), "b2")
@@ -221,8 +221,8 @@ def ep3(ctx):
                  "The messy fixture yields 2 good rows and 2 skipped; the BOM no longer appears in the first column name; the empty file prints `empty file: nothing to summarize`.",
                  "Decision: skip ragged rows and say how many, rather than guess at their columns. Dead end: padding short rows with nulls, which hides real data problems.", "- README and release notes.")
     ctx.log_row("core", "Made csvpeek tolerant of ragged rows, a BOM and empty files (Codex)", f"task:{slug}")
-    ctx.queue_set([("B1", "Core summary", "done", "", "`plan/review/2026-02-02-core-summary.md`"), ("B2", "`--format json`", "done", "", "`plan/review/2026-02-03-json-format.md`"),
-                   ("B3", "Robustness: ragged rows, BOM, empty file", "done", "", f"`plan/review/{slug}.md`"), ("B4", "README and release notes", "open", "write both", "")])
+    ctx.queue_set([("B1", "Core summary", "done", "", "`plan/tasks/2026-02-02-core-summary.md`"), ("B2", "`--format json`", "done", "", "`plan/tasks/2026-02-03-json-format.md`"),
+                   ("B3", "Robustness: ragged rows, BOM, empty file", "done", "", f"`plan/tasks/{slug}.md`"), ("B4", "README and release notes", "open", "write both", "")])
     ctx.task_end("codex")
     ctx.usage("codex", slug, "gpt-5.6-sol", "high", 17, (6_800, 31_000, 0, 2_700), "b3")
     ctx.commit("Tolerate ragged rows, a byte-order mark and empty files")
@@ -240,8 +240,8 @@ def ep4(ctx):
     ctx.task_doc(slug, "README and release notes", "done", "B4", goal, plan, ["Wrote the README and `CHANGES.md`."], "Docs match the behaviour shipped in the three earlier tasks.",
                  "Decision: no packaging yet; the tool is a single file.", "(none)")
     ctx.log_row("docs", "README and release notes for 0.1", f"task:{slug}")
-    ctx.queue_set([("B1", "Core summary", "done", "", "`plan/review/2026-02-02-core-summary.md`"), ("B2", "`--format json`", "done", "", "`plan/review/2026-02-03-json-format.md`"),
-                   ("B3", "Robustness: ragged rows, BOM, empty file", "done", "", "`plan/review/2026-02-04-robustness.md`"), ("B4", "README and release notes", "done", "", f"`plan/review/{slug}.md`")])
+    ctx.queue_set([("B1", "Core summary", "done", "", "`plan/tasks/2026-02-02-core-summary.md`"), ("B2", "`--format json`", "done", "", "`plan/tasks/2026-02-03-json-format.md`"),
+                   ("B3", "Robustness: ragged rows, BOM, empty file", "done", "", "`plan/tasks/2026-02-04-robustness.md`"), ("B4", "README and release notes", "done", "", f"`plan/tasks/{slug}.md`")])
     ctx.task_end("claude")
     ctx.usage("claude", slug, "claude-sonnet-5-5", "low", 5, (45, 9_000, 1_500, 900), "b4")
     ctx.commit("README and release notes")

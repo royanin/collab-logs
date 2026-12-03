@@ -7,21 +7,21 @@ Re-measure a row's claim before acting on it: rows go stale.
 
 | ID | Item | Status | Next step | Task doc |
 |---|---|---|---|---|
-| A1 | Viewer: table-only queue view, usage over time, real-browser check of search box and `--open` | partly done 2026-12-02 | table view and day timeline built; owner to try search box and `--open` in a browser | `plan/review/2026-12-02-build-backlog.md` |
+| A1 | Viewer: table-only queue view, usage over time, real-browser check of search box and `--open` | partly done 2026-12-02 | table view and day timeline built; owner to try search box and `--open` in a browser | `plan/tasks/2026-12-02-build-backlog.md` |
 | A2 | Backfill drafts: R3 truncation, R4 area mapping, R6 clustering; U6 task pointers on review | partly done 2026-12-02 | R3, R4, R6 done in `backfill.py`; U6 and model tiers open | `docs/notes/2026-12-02_rehearsal2.md` |
 | A3 | Rehearsal gaps: interactive session, Python 3.9 live hooks, repo with real history | open | needs a person to run interactive | `docs/notes/2026-12-02_rehearsal2.md` |
-| B1 | `init` (greenfield), `upgrade`, `remove`, `join` | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| B2 | Step 4 automatic check; `collab status` drift report; CI job template | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | partly done 2026-12-02 | draft/accept, secrets scan and outside-session import (commands) done; the Gate A/B screens and the model tiers are open |  | `plan/review/2026-12-02-build-backlog.md` |
-| C1 | Per-user task journal (Q8) | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| C2 | LOG lint: date order, row length | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| C3 | Private window and `forget` | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| C4 | `doctor`: warn when transcripts near expiry; merge usage_ledger_design into DESIGN 6.1-6.5 | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| D1 | Guardrails Z1, Z2, Z4, Z5, Z7 (Z6 extractability dry run last) | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| D2 | `make_demo`, demo A, demo B with answer keys and `check_demo`; transcript contract tests | done for scripted mode 2026-12-02 | live mode, episode prompts and episodes 5-8 not built | `plan/review/2026-12-02-build-backlog.md` |
+| B1 | `init` (greenfield), `upgrade`, `remove`, `join` | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| B2 | Step 4 automatic check; `collab status` drift report; CI job template | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | partly done 2026-12-02 | draft/accept, secrets scan and outside-session import (commands) done; the Gate A/B screens and the model tiers are open |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| C1 | Per-user task journal (Q8) | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| C2 | LOG lint: date order, row length | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| C3 | Private window and `forget` | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| C4 | `doctor`: warn when transcripts near expiry; merge usage_ledger_design into DESIGN 6.1-6.5 | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| D1 | Guardrails Z1, Z2, Z4, Z5, Z7 (Z6 extractability dry run last) | done 2026-12-02 |  | `plan/tasks/2026-12-02-build-backlog.md` |
+| D2 | `make_demo`, demo A, demo B with answer keys and `check_demo`; transcript contract tests | done for scripted mode 2026-12-02 | live mode, episode prompts and episodes 5-8 not built | `plan/tasks/2026-12-02-build-backlog.md` |
 | E1 | Owner decisions (all answered 2026-12-03, row stays until G1 and H1 are built): second adopter, extraction tool, macOS/Linux only, counts-only default, UTC vs local, name kept, second adopter generated; platforms, UTC, counts-plus-tasks default, tasks/ rename, subtree split, demos in a separate repo, subtree-split publishing, dogfooding after publish, license MIT and hosting GitHub decided 2026-12-03 | blocked: owner | owner answers the multiple-choice list of 2026-12-03 | `docs/DESIGN.md` section 14 |
-| F1 | Conversation export in docs/notes swept into commits | done 2026-12-03 | purged from local history at the owner's go-ahead; file kept on disk, excluded in `.git/info/exclude`. Follow-up row F2 | `plan/review/2026-12-02-build-backlog.md` |
+| F1 | Conversation export in docs/notes swept into commits | done 2026-12-03 | purged from local history at the owner's go-ahead; file kept on disk, excluded in `.git/info/exclude`. Follow-up row F2 | `plan/tasks/2026-12-02-build-backlog.md` |
 | F2 | Kit feature: optional export of a session's conversation to a file, ignored by git by default, never pushed, opt-in to commit as an audit trail | open | design in DESIGN 6.9 / 7 when the owner picks it up | `docs/DESIGN.md` |
 | Z0 | Unassigned-usage nudge (U5) | done 2026-12-02 |  | `kit/tools/task.py` |
-| G1 | Rename task-doc folder `plan/review/` to `plan/tasks/` in templates, tools, tests and docs; keep reading the old folder for existing projects; migrate this repo's own `plan/review/` | open | decided 2026-12-03; build when the owner says go | `docs/DESIGN.md` |
+| G1 | Rename task-doc folder `plan/review/` to `plan/tasks/` in templates, tools, tests and docs; keep reading the old folder for existing projects; migrate this repo's own folder | done 2026-12-03 | config key `records.tasks` (old `reviews` key and an existing `plan/review/` still honoured); 214 tests | `docs/DESIGN.md` |
 | H1 | Generate a messy-history repo (renames, merges, hand-written log) as the second adopter and rehearse a retrofit on a clone | open | build after G1 | `docs/notes/2026-12-02_rehearsal2.md` |

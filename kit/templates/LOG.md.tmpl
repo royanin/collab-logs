@@ -12,7 +12,7 @@ tail -25 plan/LOG.md                 # what happened recently
 ## Conventions
 
 - **A row is one line, about 150 characters or less:** `| yyyy-mm-dd | \`area\` | what happened | pointer |`. Numbers and
-  reasoning go in a task doc under `plan/review/`; the pointer cell names it and carries `task:<slug>`.
+  reasoning go in a task doc under `plan/tasks/`; the pointer cell names it and carries `task:<slug>`.
 - **No paragraphs, no headed sections, no bold blocks in this file.** Format drift is the usual way a log dies: rows grow
   until nobody can scan them. Two queries must keep working: `grep '^| <date>'` returns a day's rows, `tail -25` about 25 rows.
 - **Date** is when the work landed, not when it was written up. **Area** is a filter tag, not an authority.
