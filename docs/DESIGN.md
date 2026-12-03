@@ -598,6 +598,10 @@ Safeguards for any page that writes or shows session excerpts: bind to `127.0.0.
 the CLI uses, and every action is also available from the CLI (the UI is never the only way; headless and CI keep working).
 
 ### 10.2 Backfill (phase 2)
+*Tier 1 built 2026-12-02 as `kit/tools/backfill.py` (`draft`, `accept`; 11 tests): clusters by day and area (area from `[areas]` in `collab.toml`), skips records-only commits,
+flags rows cut at a word boundary, writes a review file, and `accept` inserts the marked rows before the existing ones after the LOG lint. Rehearsal findings R3, R4, R6 are addressed;
+U6 (turn confirmed rows into `task:` pointers) and tiers 2 and 3 are not built.*
+
 1. **Deterministic pass (no tokens):** cluster commits by day and files touched into candidate units of work;
    draft rows with date, area from paths, file-change summary, commit links.
 2. **Cheap enrichment (small model):** title and area per cluster from messages, diff stats, PR titles; cached by commit hash.

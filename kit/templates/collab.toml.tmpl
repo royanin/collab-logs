@@ -26,6 +26,10 @@ nudge = true                       # at the start of a Claude session, remind th
 [inventory]                        # sample material: never read it to classify docs or rebuild history
 ignore = ["**/templates/**", "**/examples/**", "demos/**"]
 
+[areas]                            # backfill: which LOG area a path belongs to (longest matching prefix wins); unlisted paths use their top-level folder
+# "docs/" = "docs"
+# "src/" = "code"
+
 [usage]
 expiry_warn_days = 20              # doctor warns when an unrecorded agent transcript is this many days old
 

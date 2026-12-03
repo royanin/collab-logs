@@ -7,12 +7,12 @@ Re-measure a row's claim before acting on it: rows go stale.
 
 | ID | Item | Status | Next step | Task doc |
 |---|---|---|---|---|
-| A1 | Viewer: table-only queue view, usage over time, real-browser check of search box and `--open` | open | build table view; test | `plan/review/2026-12-02-build-backlog.md` |
-| A2 | Backfill drafts: R3 truncation, R4 area mapping, R6 clustering; U6 task pointers on review | open | design in DESIGN 10.2 | `docs/notes/2026-12-02_rehearsal2.md` |
+| A1 | Viewer: table-only queue view, usage over time, real-browser check of search box and `--open` | partly done 2026-12-02 | table view and day timeline built; owner to try search box and `--open` in a browser | `plan/review/2026-12-02-build-backlog.md` |
+| A2 | Backfill drafts: R3 truncation, R4 area mapping, R6 clustering; U6 task pointers on review | partly done 2026-12-02 | R3, R4, R6 done in `backfill.py`; U6 and model tiers open | `docs/notes/2026-12-02_rehearsal2.md` |
 | A3 | Rehearsal gaps: interactive session, Python 3.9 live hooks, repo with real history | open | needs a person to run interactive | `docs/notes/2026-12-02_rehearsal2.md` |
 | B1 | `init` (greenfield), `upgrade`, `remove`, `join` | open |  | `plan/review/2026-12-02-build-backlog.md` |
 | B2 | Step 4 automatic check; `collab status` drift report; CI job template | open |  | `plan/review/2026-12-02-build-backlog.md` |
-| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | open |  | `plan/review/2026-12-02-build-backlog.md` |
+| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | partly done 2026-12-02 | deterministic draft/accept done; Gate A/B, secrets scan, Q12 import open |  | `plan/review/2026-12-02-build-backlog.md` |
 | C1 | Per-user task journal (Q8) | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | C2 | LOG lint: date order, row length | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | C3 | Private window and `forget` | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |

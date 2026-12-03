@@ -596,12 +596,25 @@ def page_commit(data: Data, L: Links, h: str) -> str:
     return layout("Commit " + c["hash"][:7], "".join(b), L, "log", data)
 
 
-def page_queue(data: Data, L: Links) -> str:
+def page_queue(data: Data, L: Links, q: dict | None = None) -> str:
+    q = q or {}
     body = ["<h1>Queue</h1>"]
     if not data.queue_text:
         body.append('<p class="empty">No queue file found.</p>')
+        return layout("Queue", "".join(body), L, "queue", data)
+    base = str(data.queue_path.relative_to(data.root))
+    tables_only = q.get("view") == "tables"
+    if not L.export:
+        body.append(f'<p>View: ' + ("<b>tables only</b> &middot; " + f'<a href="{esc(L.page("queue"))}">as written</a>' if tables_only else
+                                    f'<a href="{esc(L.page("queue", view="tables"))}">tables only</a> &middot; <b>as written</b>') + "</p>")
+    if tables_only:
+        n = len(data.queue_tables)
+        body.append(f"<p class=sub>The {n} table(s) of <code>{esc(base)}</code>, without the prose around them.</p>")
+        for t in data.queue_tables:
+            body.append(table([inline(h, L, base) for h in t["head"]], [[inline(c, L, base) for c in r] + [""] * (len(t["head"]) - len(r)) for r in t["rows"]]))
+        if not n:
+            body.append('<p class="empty">No tables found in the queue file; use the "as written" view.</p>')
     else:
-        base = str(data.queue_path.relative_to(data.root))
         body.append(f"<p class=sub>From <code>{esc(base)}</code>. Rendered as written; rows are not interpreted beyond the tables.</p>")
         body.append(markdown(data.queue_text, L, base))
     return layout("Queue", "".join(body), L, "queue", data)
@@ -614,7 +627,8 @@ def page_usage(data: Data, L: Links, q: dict) -> str:
     groups: dict = {}
     for r in rows:
         groups.setdefault(r.get(by, "") or "(blank)", []).append(r)
-    items = sorted(((k, sums(v), len(v)) for k, v in groups.items()), key=lambda x: (-x[1]["api_calls"], x[0]))
+    items = sorted(((k, sums(v), len(v)) for k, v in groups.items()),
+                   key=(lambda x: x[0]) if by == "date" else (lambda x: (-x[1]["api_calls"], x[0])))      # a day view reads as a timeline
     mx = max((s["output"] for _, s, _ in items), default=0) or 1
     trows = []
     for k, s, _ in items:
@@ -741,7 +755,7 @@ def route(data: Data, L: Links, path: str, query: dict):
     if path == "/log":
         return 200, page_log(data, L, query)
     if path == "/queue":
-        return 200, page_queue(data, L)
+        return 200, page_queue(data, L, query)
     if path == "/usage":
         return 200, page_usage(data, L, query)
     if path == "/tasks":

@@ -92,6 +92,17 @@ class Parsing(Proj):
         self.assertEqual(len(self.data.queue_tables[0]["rows"]), 2)
         self.assertIn("Free prose", V.page_queue(self.data, self.L))
 
+    def test_queue_tables_only_view_drops_the_prose(self):
+        page = V.page_queue(self.data, self.L, {"view": "tables"})
+        self.assertIn("do it", page)
+        self.assertNotIn("Free prose", page)
+        self.assertIn("as written", page)
+        self.assertIn("Free prose", V.page_queue(self.data, self.L, {}))
+
+    def test_a_day_grouping_is_chronological(self):
+        page = V.page_usage(self.data, self.L, {"by": "date"})
+        self.assertLess(page.index("2026-01-02"), page.index("2026-01-03"))
+
     def test_front_matter_and_template_docs_are_skipped(self):
         self.assertEqual(list(self.data.task_docs), ["2026-01-02-alpha"])
         self.assertEqual(self.data.task_docs["2026-01-02-alpha"]["fm"]["status"], "in-progress")
