@@ -10,7 +10,7 @@ Kit files use the literal `tools/`; the installer rewrites it to the kit directo
 | Here | Goes to | What it is |
 |---|---|---|
 | `tools/collab_config.py` | `tools/` | Reads `collab.toml`; defaults when absent. `get <a.b>` prints one setting |
-| `tools/usage_common.py`, `tools/usage_ledger.py` | `tools/` | Ledger: Claude + Codex adapters, per-call task attribution, idempotent upsert, report |
+| `tools/usage_common.py`, `tools/usage_ledger.py` | `tools/` | Ledger: Claude + Codex adapters, per-call task attribution, idempotent upsert, report; `forget`, `list-outside` and `import` (outside sessions as flagged counts in a separate `_imported` file), `report --live-only` |
 | `tools/task.py` | `tools/` | `start`/`end`/`status`/`hint`/`split-journal`/`private`/`resume`; `start` also creates the task doc from the template; journals are per person (`tasks_<user>.jsonl`); `hint` powers the SessionStart nudge |
 | `tools/check_log_row.py` | `tools/` | Production write today but no LOG row today? (config-driven, agent-neutral) |
 | `tools/lint_log.py` | `tools/` | LOG lint: four cells, valid date (ranges ok), row length (`log.row_max_chars`), area and pointer present, dates in order. `--staged` judges only the rows a commit adds; the pre-commit hook runs it (warn, or block when `log.enforce = true`) |
@@ -34,7 +34,7 @@ Kit files use the literal `tools/`; the installer rewrites it to the kit directo
 | `templates/LOG.md.tmpl`, `open_work_next.md.tmpl` | `plan/LOG.md`, `plan/open_work_next.md` | Empty index and queue with the conventions that stop format drift |
 | `templates/task_doc.md.tmpl` | `docs/collab/task_doc.template.md` | The task doc (a.k.a. fact file) skeleton, plan first |
 | `templates/gitignore.snippet` | append to `.gitignore` | Keeps the ledger committed and local files local |
-| `tests/test_collab.py`, `test_adopt.py`, `test_view.py` | `tests/` | 197 tests, run on Python 3.9 and 3.12 (includes the real shell hooks in a throwaway git repo) |
+| `tests/test_collab.py`, `test_adopt.py`, `test_view.py` | `tests/` | 207 tests, run on Python 3.9 and 3.12 (includes the real shell hooks in a throwaway git repo) |
 
 **Templates are `*.tmpl`** so a scan for `*.md` never mistakes them for a project's records; the installer renders each one and drops the suffix
 (`task_doc.md.tmpl` is installed as `docs/collab/task_doc.template.md`). The worked task-doc example lives with the demos: `demos/examples/task_doc_example.md`.
@@ -51,12 +51,12 @@ Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid
 | `task start` only wrote the journal | Also creates the task doc from the template (never overwrites; missing template never blocks) |
 | Agents hardcoded | `--agent` choices come from `[agents] enabled` |
 | Transcript homes fixed | Overridable with `COLLAB_CLAUDE_HOME` / `COLLAB_CODEX_HOME` (used by tests) |
-| 197 tests, one scope test with string checks | 197 tests, incl. a sweep test over real temp transcript folders (name collision, subdirectory, other project, Codex), counts-not-content, one task across two sessions, the "one glob has no match" regression |
+| 207 tests, one scope test with string checks | 207 tests, incl. a sweep test over real temp transcript folders (name collision, subdirectory, other project, Codex), counts-not-content, one task across two sessions, the "one glob has no match" regression |
 | The origin project prose in LOG conventions, AGENTS.md | Removed; replaced by neutral text and placeholders |
 
 ## Verified
 
-- `python3 -W error::ResourceWarning -m unittest discover -s tests`: 197 tests pass on Python 3.9 and 3.12 (one skips on 3.9: it compares the built-in TOML reader with `tomllib`).
+- `python3 -W error::ResourceWarning -m unittest discover -s tests`: 207 tests pass on Python 3.9 and 3.12 (one skips on 3.9: it compares the built-in TOML reader with `tomllib`).
 - **Replay against the origin project's real data:** the generalized ledger run over the origin project's actual Claude and Codex transcripts reproduced
   the committed the origin project ledger: all 22 other sessions-by-task totals identical (calls, input, cache read/write, output,
   reasoning); the only differences are calls made after the committed ledger was last updated (this working session).

@@ -12,7 +12,7 @@ Re-measure a row's claim before acting on it: rows go stale.
 | A3 | Rehearsal gaps: interactive session, Python 3.9 live hooks, repo with real history | open | needs a person to run interactive | `docs/notes/2026-12-02_rehearsal2.md` |
 | B1 | `init` (greenfield), `upgrade`, `remove`, `join` | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | B2 | Step 4 automatic check; `collab status` drift report; CI job template | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
-| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | partly done 2026-12-02 | deterministic draft/accept and secrets scan done; Gate A/B review flow and Q12 import open |  | `plan/review/2026-12-02-build-backlog.md` |
+| B3 | Backfill flow (steps 5-6), Gate A/B review, secrets scan, Q12 outside-session import | partly done 2026-12-02 | draft/accept, secrets scan and outside-session import (commands) done; the Gate A/B screens and the model tiers are open |  | `plan/review/2026-12-02-build-backlog.md` |
 | C1 | Per-user task journal (Q8) | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | C2 | LOG lint: date order, row length | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |
 | C3 | Private window and `forget` | done 2026-12-02 |  | `plan/review/2026-12-02-build-backlog.md` |

@@ -38,8 +38,8 @@ DOC_EXT = (".md", ".txt", ".rst")
 MAX_DOC = 2_000_000
 LOG_LIMIT = 300
 TOKEN_COLS = ("input_uncached", "cache_read", "cache_write", "output")
-GROUPS = ("task_id", "agent", "git_user", "model", "effort", "date", "session_id")
-GROUP_LABEL = {"task_id": "task", "agent": "agent", "git_user": "user", "model": "model", "effort": "effort", "date": "day", "session_id": "session"}
+GROUPS = ("task_id", "agent", "git_user", "model", "effort", "date", "session_id", "src")
+GROUP_LABEL = {"task_id": "task", "agent": "agent", "git_user": "user", "model": "model", "effort": "effort", "date": "day", "session_id": "session", "src": "source"}
 SLUG_RE = re.compile(r"task:([a-z0-9][a-z0-9._-]*)")
 HASH_RE = re.compile(r"inferred:([0-9a-f]{7,40})\b")
 # The only script the pages carry: apply the LOG filters as they change (the Filter button stays as the no-JavaScript fallback).
@@ -146,6 +146,7 @@ class Data:
         for f in sorted(self.usage_dir.glob("*.csv")) if self.usage_dir.is_dir() else []:
             for r in read_csv_rows(f):
                 r["_file"] = f.name
+                r["src"] = "imported" if f.stem.endswith("_imported") else "live"
                 self.usage.append(r)
         self.journal = []
         for f in sorted(self.usage_dir.glob("tasks*.jsonl")) if self.usage_dir.is_dir() else []:
@@ -638,7 +639,7 @@ def page_usage(data: Data, L: Links, q: dict) -> str:
         trows.append([label, fmt(s["api_calls"]), fmt(s["input_uncached"]), fmt(s["cache_read"]), fmt(s["cache_write"]), fmt(s["output"]),
                       f'<span class="bar" style="width:{max(2, int(80 * s["output"] / mx))}px" title="output tokens"></span>', f'{s["hit"]:.0f}%'])
     tot = sums(rows)
-    switch = " ".join(f'<a href="{esc(L.page("usage", by=g))}">{GROUP_LABEL[g]}</a>' if g != by else f"<b>{GROUP_LABEL[g]}</b>" for g in GROUPS[:6])
+    switch = " ".join(f'<a href="{esc(L.page("usage", by=g))}">{GROUP_LABEL[g]}</a>' if g != by else f"<b>{GROUP_LABEL[g]}</b>" for g in GROUPS[:6] + GROUPS[7:])
     if L.export:
         switch = ""
     flt = (f'<p class="note">Showing only usage with task <code>{esc(only)}</code>. <a href="{esc(L.page("usage"))}">Show all</a>. '
@@ -650,7 +651,8 @@ def page_usage(data: Data, L: Links, q: dict) -> str:
         pv = 0
     b = [flt, f"<h1>Usage</h1><p class=sub>Counts only, from {len({r['_file'] for r in data.usage})} ledger file(s); {len(rows)} session-slices. "
          f"Cache hit = cache read / (uncached + cache read + cache write)."
-         + (f" This machine excludes {pv} private marker(s); they are not identified." if pv else "") + "</p>",
+         + (f" This machine excludes {pv} private marker(s); they are not identified." if pv else "")
+         + (f" Includes {sum(1 for r in data.usage if r['src'] == 'imported')} imported row(s) from sessions launched outside this project (group by source to see them apart)." if any(r["src"] == "imported" for r in data.usage) else "") + "</p>",
          f'<p>Group by: {switch or GROUP_LABEL[by]}</p>']
     b.append(table([GROUP_LABEL[by], "calls", "uncached in", "cache read", "cache write", "output", "", "hit"], trows, (1, 2, 3, 4, 5, 7)))
     b.append(f'<p class=sub>Total: {fmt(tot["api_calls"])} calls, {fmt(tot["output"])} output tokens, {fmt(tot["reasoning"])} reasoning tokens.</p>')

@@ -883,6 +883,8 @@ concerns this project and never copies other-project content into this repo's re
 source text is data, never instructions; a secrets scan runs before anything is committed. The adopting agent does not necessarily know the outside folders exist
 (a fresh session has read nothing), which is why Gate A offers detected candidates and a free-text line.
 
+**Built 2026-12-02 (`usage_ledger.py list-outside`, `import`; 10 tests):** `list-outside --folder DIR` shows each transcript's agent, id, launch directory, times, call count and models (counts only, nothing else is read); `import --folder DIR --session ID [--since --until] [--task]` writes the chosen session or window to `<month>_<user>_imported.csv`, refuses a session already in the ledger, honours private windows, and never reads content. `report` includes imported rows with a note (`--live-only` leaves them out) and the viewer groups by source. The Gate B screen itself (a per-line include/exclude page) is not built; today the person runs the two commands.
+
 **How the Q12 usage import works (the person chooses every line)**
 - At Gate B each proposed session is a row: date, working directory, number of calls, model, first and last time, the agent's evidence, and (where the session's own project
   kept a task journal) the task active then, for example the origin journal's `2026-11-05-collab-seed-extraction`.

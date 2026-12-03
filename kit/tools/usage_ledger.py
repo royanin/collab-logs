@@ -174,8 +174,12 @@ def watermarks() -> dict[tuple[str, str], str]:
     return w
 
 
-def user_file(month: str, user: str) -> Path:
-    return C.USAGE_DIR / f"{month}_{C.user_slug(user)}.csv"
+def user_file(month: str, user: str, imported: bool = False) -> Path:
+    return C.USAGE_DIR / f"{month}_{C.user_slug(user)}{'_imported' if imported else ''}.csv"
+
+
+def is_imported(path: Path) -> bool:
+    return path.stem.endswith("_imported")
 
 
 def slice_transcript(t: Transcript, wm: str, events: list[dict], me: str, osu: str, private=None) -> dict[tuple, dict]:
@@ -207,10 +211,10 @@ def slice_transcript(t: Transcript, wm: str, events: list[dict], me: str, osu: s
     return out
 
 
-def upsert(slices: dict[tuple, dict], me: str, dry: bool) -> int:
+def upsert(slices: dict[tuple, dict], me: str, dry: bool, imported: bool = False) -> int:
     by_file: dict[Path, dict[tuple, dict]] = defaultdict(dict)
     for key, r in slices.items():
-        by_file[user_file(key[0][:7], me)][key] = r
+        by_file[user_file(key[0][:7], me, imported)][key] = r
     n = 0
     for path, new in by_file.items():
         rows = {(r["date"], r["agent"], r["session_id"], r["task_id"], r["model"], r["effort"]): r
@@ -323,6 +327,85 @@ def record(a) -> int:
     return 1 if failed else 0
 
 
+# ---------------------------------------------------------------- outside sessions (DESIGN 11.11, Q12)
+def read_any(path: Path):
+    """A transcript from anywhere, by sniffing the first lines; None if it is neither agent's format."""
+    try:
+        with path.open() as f:
+            head = [json.loads(l) for l, _ in zip(f, range(5)) if l.strip()]
+    except (OSError, ValueError):
+        return None
+    if any(d.get("type") == "session_meta" for d in head):
+        return read_codex(path)
+    if any(d.get("type") in ("user", "assistant") for d in head):
+        return read_claude(path)
+    return None
+
+
+def outside_sessions(folder: Path) -> list:
+    """Every transcript under `folder` with counts only: nothing but names, ids, times and numbers is read out of it."""
+    out = []
+    for p in sorted(folder.rglob("*.jsonl")):
+        try:
+            t = read_any(p)
+        except FormatError as e:
+            out.append({"path": p, "error": str(e)})
+            continue
+        if t is None:
+            continue
+        cwd = claude_cwd(p) if t.agent == "claude" else (codex_meta(p).get("cwd") or "")
+        out.append({"path": p, "agent": t.agent, "session_id": t.session_id, "cwd": cwd, "calls": len(t.calls),
+                    "models": sorted({c.model for c in t.calls}), "first": C.iso(t.calls[0].ts) if t.calls else "", "last": C.iso(t.calls[-1].ts) if t.calls else "",
+                    "output": sum(c.output for c in t.calls), "transcript": t})
+    return out
+
+
+def list_outside(a) -> int:
+    rows = outside_sessions(Path(a.folder).expanduser())
+    live = {r["session_id"] for p in ledger_files() for r in read_rows(p)}
+    if not rows:
+        print("no transcripts found there")
+        return 0
+    for r in rows:
+        if "error" in r:
+            print(f"ERROR {r['path'].name}: {r['error']}")
+            continue
+        flag = "  [already in the ledger]" if r["session_id"] in live else ""
+        print(f"{r['agent']:6} {r['session_id'][:12]:12} {r['first'][:16]} to {r['last'][:16]}  {r['calls']:>5} calls  out {r['output']:>9,}  {','.join(r['models'])[:30]:30} cwd {r['cwd']}{flag}")
+    print(f"{len(rows)} transcript(s); counts only. Import chosen ones with: import --folder DIR --session ID [--from T --to T] [--task SLUG]")
+    return 0
+
+
+def import_outside(a) -> int:
+    me, osu = C.git_user(), C.os_user()
+    hits = [r for r in outside_sessions(Path(a.folder).expanduser()) if "error" not in r and r["session_id"].startswith(a.session)]
+    if len(hits) != 1:
+        print(f"--session {a.session!r} matches {len(hits)} transcript(s) in that folder" + ("; give more of the id" if hits else ""), file=sys.stderr)
+        return 2
+    r = hits[0]
+    live = {x["session_id"] for p in ledger_files() for x in read_rows(p)}
+    if r["session_id"] in live:
+        print(f"session {r['session_id'][:12]} is already in the ledger; importing it again would count it twice", file=sys.stderr)
+        return 2
+    t = r["transcript"]
+    try:
+        lo = parse_when(a.since) if a.since else None
+        hi = parse_when(a.until) if a.until else None
+    except ValueError as e:
+        print(f"import: {e}", file=sys.stderr)
+        return 2
+    kept = [c for c in t.calls if (lo is None or c.ts >= lo) and (hi is None or c.ts <= hi)]
+    if not kept:
+        print("no calls fall inside that window", file=sys.stderr)
+        return 2
+    t.calls = kept
+    ev = [{"ts": "0000-01-01T00:00:00.000Z", "event": "start", "task": a.task, "agent": "any"}] if a.task != C.UNASSIGNED else []
+    sl = slice_transcript(t, "", ev, me, osu, C.load_private())
+    n = upsert(sl, me, a.dry_run, imported=True)
+    print(f"{'would import' if a.dry_run else 'imported'} {n} call(s) of {t.agent} session {r['session_id'][:12]} ({len(t.calls)} in the window) as task {a.task!r} into the _imported ledger file")
+    return 0
+
+
 # ---------------------------------------------------------------- forget (DESIGN 7.1 item 2)
 def parse_when(s: str) -> datetime:
     """`2026-12-02T14:30`, `2026-12-02`, `14:30` (today) in local time, or an ISO time with Z/offset."""
@@ -431,7 +514,9 @@ def forget(a) -> int:
 
 # ---------------------------------------------------------------- report
 def report(a) -> int:
-    rows = [r for p in ledger_files() for r in read_rows(p)]
+    all_rows = [(is_imported(p), r) for p in ledger_files() for r in read_rows(p)]
+    n_imported = sum(1 for imp, _ in all_rows if imp)
+    rows = [r for imp, r in all_rows if not (imp and a.live_only)]
     rows = [r for r in rows if (not a.task or r["task_id"] == a.task) and (not a.since or r["date"] >= a.since)
             and (not a.agent or r["agent"] == a.agent) and (not a.user or r["git_user"] == a.user)]
     col = {"task": "task_id", "agent": "agent", "user": "git_user", "model": "model", "effort": "effort",
@@ -459,6 +544,8 @@ def report(a) -> int:
         n = 0
     if n:
         print(f"(excludes {n} private marker(s) on this machine; not identified)")
+    if n_imported:
+        print(f"({'excluding' if a.live_only else 'including'} {n_imported} imported row(s) from sessions launched outside this project; `--live-only` leaves them out)")
     return 0
 
 
@@ -470,11 +557,16 @@ def main(argv=None) -> int:
     r.add_argument("--sweep", action="store_true")
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--quiet", action="store_true")
+    lo = sub.add_parser("list-outside", help="list transcripts in a folder (counts only) so you can choose which to import (Q12)")
+    lo.add_argument("--folder", required=True)
+    im = sub.add_parser("import", help="import chosen outside sessions as flagged usage counts (Q12); never read content")
+    im.add_argument("--folder", required=True); im.add_argument("--session", required=True); im.add_argument("--since"); im.add_argument("--until")
+    im.add_argument("--task", default=C.UNASSIGNED); im.add_argument("--dry-run", action="store_true")
     f = sub.add_parser("forget", help="drop a stretch of your own usage from the ledger (DESIGN 7): --last 90m | --since TIME | --session ID")
     f.add_argument("--last"); f.add_argument("--since"); f.add_argument("--session"); f.add_argument("--agent", default="any")
     f.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("report")
-    p.add_argument("--task"); p.add_argument("--agent"); p.add_argument("--user"); p.add_argument("--since")
+    p.add_argument("--task"); p.add_argument("--agent"); p.add_argument("--user"); p.add_argument("--since"); p.add_argument("--live-only", action="store_true")
     p.add_argument("--by", default="task", choices=["task", "agent", "user", "model", "effort", "session", "date"])
     a = ap.parse_args(argv)
     if a.cmd == "record":
@@ -490,6 +582,10 @@ def main(argv=None) -> int:
         return record(a)
     if a.cmd == "forget":
         return forget(a)
+    if a.cmd == "list-outside":
+        return list_outside(a)
+    if a.cmd == "import":
+        return import_outside(a)
     return report(a)
 
 
