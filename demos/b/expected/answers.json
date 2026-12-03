@@ -1,0 +1,5 @@
+{
+  "clean": {"rows": 5, "skipped_rows": 0, "columns": ["id", "name", "score"]},
+  "messy": {"rows": 2, "skipped_rows": 2, "columns": ["id", "name", "score"]},
+  "empty": {"rows": 0, "skipped_rows": 0, "columns": []}
+}

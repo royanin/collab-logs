@@ -162,6 +162,10 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes.
 **Built 2026-12-02:** Z2, Z4 and Z5 as tests in `kit/tests/test_guardrails.py` (Z5 through `adopt.py drift`; skipped here until this repo installs its own copy). Z1 and Z7 need
 `make_demo`; Z6 needs both a `--kit` build and the demos. A `COLLAB_NOW` setting fixes the clock so a scripted history can be reproduced exactly.
 
+**Built 2026-12-02 (scripted mode):** `demos/make_demo.py` with Z1 (refuses an output path inside the repo), `--kit`, `--at-episode`, `--force` only on a directory with a manifest, and `check_demo`;
+recipes A and B; Z7 as a test (generate twice, identical commit ids and trees). `demos/z6_extractability.py` is Z6. The ledger in a scripted demo is synthetic and says so. Not built: live mode, episode
+prompt files, episodes 5 to 8 of 9.5, `--kit <url@ref>`.
+
 **Build order (each step leaves the repo consistent):**
 0. **Done 2026-12-01.** `git init` (branch `main`), then two commits (rewritten to the global identity after Q2): the existing files imported as they were, then moved into zones
    (`docs/DESIGN.md`, `docs/usage_ledger_design.md`, `kit/`, empty `demos/`) with a README per zone, a root README and `.gitignore`; no new
