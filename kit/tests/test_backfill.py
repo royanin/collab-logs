@@ -92,6 +92,85 @@ class Draft(Repo):
         self.assertEqual(B.draft(self.t, until="2026-01-31")[1], 1)
 
 
+class SkipLoggedDays(Repo):
+    def log_with(self, *rows):
+        (self.t / "plan").mkdir(exist_ok=True)
+        (self.t / "plan/LOG.md").write_text(LOG + "".join(f"| {d} | `x` | hand-written | task:t |\n" for d in rows))
+
+    def test_days_that_already_have_a_row_are_counted_and_left_out_on_request(self):
+        self.commit("2026-01-02", "Work on day one", ["src/a.py"])
+        self.commit("2026-01-03", "Work on day two", ["src/b.py"])
+        self.commit("2026-01-04", "Work on day three", ["src/c.py"])
+        self.log_with("2026-01-03")
+        text, n, _, on_logged = B.draft_plus(self.t)
+        self.assertEqual((n, on_logged), (3, 1))
+        text, n, _, on_logged = B.draft_plus(self.t, skip_logged_days=True)
+        self.assertEqual((n, on_logged), (2, 1))
+        self.assertNotIn("Work on day two", text)
+        self.assertIn("Work on day one", text)
+        self.assertEqual(B.draft(self.t, skip_logged_days=True)[1], 2)
+
+    def test_a_date_range_row_covers_both_days_and_a_month_heading_covers_none(self):
+        self.assertEqual(B.logged_days("| 2026-09-08/09 | a | b | c |\n### 2026-10\n| 2026-10-01 | a | b | c |\n"), {"2026-09-08", "2026-09-09", "2026-10-01"})
+
+    def test_command_line_flag_and_hints(self):
+        self.commit("2026-01-02", "Work", ["src/a.py"])
+        self.log_with("2026-01-02")
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        old = os.environ.get("COLLAB_ROOT")
+        os.environ["COLLAB_ROOT"] = str(self.t)
+        self.addCleanup(lambda: os.environ.pop("COLLAB_ROOT") if old is None else os.environ.__setitem__("COLLAB_ROOT", old))
+        for flags, expect in (([], "--skip-logged-days"), (["--skip-logged-days"], "left out because their day already has a LOG row")):
+            out = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                rc = B.main(["draft", "--out", str(self.t / f"d{len(flags)}.md")] + flags)
+            self.assertEqual(rc, 0)
+            self.assertIn(expect, out.getvalue())
+
+
+class Origin(Repo):
+    def first(self, subject, files):
+        self.commit("2026-01-02", subject, files)
+
+    def test_an_import_looking_first_commit_gets_an_origin_row(self):
+        self.first("Import the project from the old repo", ["src/a.py"])
+        self.commit("2026-01-03", "Real work", ["src/b.py"])
+        text, n, _ = self.rows()
+        self.assertEqual(n, 3)                         # origin row, the import commit's own row, the work
+        origin = [l for l in text.splitlines() if "#origin" in l][0]
+        self.assertTrue(origin.startswith("- [ ] | 2026-01-02 | `meta` | History before this repo is not in git"))
+        self.assertLessEqual(len(origin) - len("- [ ] "), 150)
+        self.assertIn("<!-- origin of this repo: the first commit is", text)
+
+    def test_a_first_commit_with_many_files_counts_as_an_import(self):
+        self.first("Add everything", [f"src/f{i}.py" for i in range(25)])
+        self.assertIn("#origin", self.rows()[0])
+
+    def test_an_ordinary_first_commit_gets_no_origin_row(self):
+        self.first("Start the project", ["src/a.py"])
+        self.assertNotIn("#origin", self.rows()[0])
+
+    def test_no_origin_row_with_a_since_window_or_once_one_is_in_the_log(self):
+        self.first("Initial import", ["src/a.py"])
+        self.assertNotIn("#origin", B.draft(self.t, since="2026-01-01")[0])
+        (self.t / "plan").mkdir()
+        (self.t / "plan/LOG.md").write_text(LOG + "| 2026-01-02 | `meta` | History before this repo is not in git | inferred:abc1234#origin |\n")
+        self.assertNotIn("#origin", self.rows()[0])
+
+    def test_an_origin_row_does_not_hide_the_commits_own_row_and_passes_accept(self):
+        self.first("Import it", ["src/a.py"])
+        text, _, _ = self.rows()
+        h = subprocess.run(["git", "-C", str(self.t), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+        (self.t / "plan").mkdir()
+        (self.t / "plan/LOG.md").write_text(LOG.replace("| 2026-03-01 | `kit` | existing newest row | task:x |\n", "") + f"| 2026-01-02 | `meta` | origin | inferred:{h}#origin |\n")
+        self.assertIn("Import it", B.draft(self.t)[0])                    # still offered: only `#origin` was logged
+        review = self.t / "r.md"
+        review.write_text("\n".join(l.replace("- [ ]", "- [x]") for l in text.splitlines() if l.startswith("- [ ] |")) + "\n")
+        (self.t / "plan/LOG.md").write_text(LOG)
+        self.assertEqual(B.accept(self.t, review)[0], 0)
+
+
 class Accept(Repo):
     def setUp(self):
         super().setUp()

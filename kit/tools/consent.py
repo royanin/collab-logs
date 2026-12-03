@@ -318,7 +318,10 @@ def parse_drafts(text: str, in_log: str) -> list:
             out.append(cur)
         elif cur is not None and (h := re.match(r"^\s*<!-- ([0-9a-f]{7,40}) ", line)):
             cur["hashes"].append(h.group(1))
-    return [d for d in out if not (d["hashes"] and any(h in in_log for h in d["hashes"]))]
+    def logged(d):
+        pointer = d["row"].strip("|").split("|")[-1].strip()
+        return (bool(d["hashes"]) and any(h in in_log for h in d["hashes"])) or ("#origin" in pointer and pointer in in_log)       # the origin row has no commit comment
+    return [d for d in out if not logged(d)]
 
 
 def log_text(c: Ctx) -> str:
@@ -345,7 +348,7 @@ def page_drafts(c: Ctx, name: str = "") -> str:
         flag = ' <span class="pill warn">trimmed: rewrite it</span>' if d["trimmed"] else ""
         items.append(f'<div class="item"><label><input type="checkbox" name="inc" value="{d["n"]}"> include{flag}</label>'
                      f'<input type="text" class="wide" name="row{d["n"]}" value="{esc(d["row"])}" aria-label="row {d["n"]}">'
-                     f'<div class="sub">from commit {esc(", ".join(h[:9] for h in d["hashes"]) or "?")}</div></div>')
+                     f'<div class="sub">{("from commit " + esc(", ".join(h[:9] for h in d["hashes"]))) if d["hashes"] else "a note about the history before this repo (no commit)"}</div></div>')
     inner = c.hidden("f", [f.name]) + "".join(items) + '<div class="actions"><button class="go">Preview what will be written</button></div>'
     body = (f'<h1>Gate B: drafted LOG rows</h1><p class="sub">{pick}</p><div class="note">These rows were inferred from git history, not recorded at the time. '
             "Nothing is pre-selected. Edit a row freely (one line, same four cells); rows you leave unticked are dropped.</div>" + c.form("drafts-preview", inner))

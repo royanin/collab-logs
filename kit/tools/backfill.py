@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Draft LOG rows from git history, for a person to review (DESIGN 10.2 tier 1, adoption steps 5 and 6). No model, no tokens.
 
-    python3 tools/backfill.py draft  [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--out FILE]   # write a review file; the LOG is not touched
+    python3 tools/backfill.py draft  [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--out FILE] [--skip-logged-days]   # write a review file; the LOG is not touched
     python3 tools/backfill.py accept FILE                                                      # append the rows marked [x] to the LOG
 
 Commits are clustered by day and area (one row per cluster, so small commits do not each get a row). A commit that touches only the
 records themselves (LOG, queue, usage ledger) is skipped. The area comes from `[areas]` in collab.toml (longest matching path prefix),
 else the commit's top-level folder. Every row is labelled `inferred:<hash>`; long first lines are cut at a word boundary and flagged
 `[trimmed]` in the review file so the reviewer can rewrite them. Rows already in the LOG (by hash) are not drafted again.
+`--skip-logged-days` leaves out days that already have a LOG row (for a project whose hand-written log already covers its work). When the repo's first commit looks like an
+import (many files, or "import", "initial", "extract" in the subject) the draft starts with one `origin` row saying that earlier history is not in git.
 `accept` puts the rows before the existing ones, in date order, and refuses if they would not predate them or fail the LOG lint."""
 from __future__ import annotations
 
@@ -90,19 +92,65 @@ def row_for(cl: dict, max_chars: int) -> tuple:
     return f"| {cl['date']} | `{cl['area']}` | {text}{more} | {pointer} |", trimmed
 
 
-def draft(root: Path, since: str = "", until: str = "") -> tuple:
+def logged_days(text: str) -> set:
+    """Days that have a LOG row; a range such as `2026-09-08/09` counts for both days."""
+    days = set()
+    for m in re.finditer(r"^\|\s*(\d{4}-\d{2}-)(\d{2})(?:/(\d{2}))?", text, re.M):
+        days.add(m.group(1) + m.group(2))
+        if m.group(3):
+            days.add(m.group(1) + m.group(3))
+    return days
+
+
+ORIGIN_SUBJECT = re.compile(r"(?i)\b(import|imported|initial|extract|extracted|migrat\w*|seed)\b")
+ORIGIN_FILES = 20
+
+
+def origin_row(root: Path, cfg: dict, since: str) -> tuple:
+    """(row, hash, subject) when the first commit looks like an import, so the history before it is not in git (rehearsal F15); else None."""
+    if since:
+        return None
+    first = git(root, "rev-list", "--max-parents=0", "--reverse", "HEAD").split()
+    if not first:
+        return None
+    h = first[0]
+    out = git(root, "log", "-1", "--date=short", "--format=%h\t%ad\t%s", "--name-only", h)
+    head, _, files = out.partition("\n")
+    short, day, subject = (head.split("\t", 2) + ["", ""])[:3]
+    if len(files.split()) < ORIGIN_FILES and not ORIGIN_SUBJECT.search(subject):
+        return None
+    text = "History before this repo is not in git; add it from outside sources or by hand"
+    return f"| {day} | `meta` | {text} | inferred:{short}#origin |", short, subject
+
+
+def draft(root: Path, since: str = "", until: str = "", skip_logged_days: bool = False) -> tuple:
+    text, n, trimmed, _ = draft_plus(root, since, until, skip_logged_days)
+    return text, n, trimmed
+
+
+def draft_plus(root: Path, since: str = "", until: str = "", skip_logged_days: bool = False) -> tuple:
+    """(text, rows, trimmed rows, rows that fall on days the LOG already covers). With `skip_logged_days` those are left out of the text."""
     cfg = K.load(root)
     records = {cfg["records"]["log"], cfg["records"]["queue"], cfg["records"]["usage"]}
     log = root / cfg["records"]["log"]
     have = log.read_text() if log.is_file() else ""
-    seen = set(re.findall(r"inferred:([0-9a-f]{7,40})", have))
+    seen = set(re.findall(r"inferred:([0-9a-f]{7,40})(?![0-9a-f#])", have))        # `#origin` rows do not hide the commit's own row
+    covered = logged_days(have)
+    origin = None if "#origin" in have else origin_row(root, cfg, since)
     lines = ["# Backfill drafts (inferred from git history; nothing here is in the LOG yet)", "",
              "Review each row: change `[ ]` to `[x]` to accept it, edit the text freely (one line, within the row limit), or leave it unmarked to drop it.",
              "Then run `python3 tools/backfill.py accept <this file>`. Rows marked `[trimmed]` were cut at a word boundary: rewrite them.", ""]
-    n = trimmed_n = 0
+    n = trimmed_n = on_logged = 0
+    if origin:
+        n += 1
+        lines += [f"- [ ] {origin[0]}", f"  <!-- origin of this repo: the first commit is {origin[1]} ({origin[2][:80].replace('--', '- -')}) -->"]
     for cl in clusters(commits(root, since, until), cfg, records):
         if any(c["hash"] in seen for c in cl["commits"]):
             continue
+        if cl["date"] in covered:
+            on_logged += 1
+            if skip_logged_days:
+                continue
         row, trimmed = row_for(cl, int(cfg["log"]["row_max_chars"]))
         n += 1
         trimmed_n += trimmed
@@ -110,7 +158,7 @@ def draft(root: Path, since: str = "", until: str = "") -> tuple:
         for c in cl["commits"]:
             lines.append(f"  <!-- {c['hash']} {c['author']}: {c['subject'][:200].replace('--', '- -')} -->")
     lines.append("")
-    return "\n".join(lines), n, trimmed_n
+    return "\n".join(lines), n, trimmed_n, on_logged
 
 
 def accepted_rows(text: str) -> list:
@@ -163,8 +211,10 @@ def main(argv=None) -> int:
     root = K.find_root()
     try:
         if a[:1] == ["draft"]:
+            skip = "--skip-logged-days" in a
+            a = [x for x in a if x != "--skip-logged-days"]
             opt = {a[i]: a[i + 1] for i in range(1, len(a) - 1, 2) if a[i].startswith("--")}
-            text, n, trimmed = draft(root, opt.get("--since", ""), opt.get("--until", ""))
+            text, n, trimmed, on_logged = draft_plus(root, opt.get("--since", ""), opt.get("--until", ""), skip)
             cfg = K.load(root)
             out = Path(opt["--out"]) if "--out" in opt else root / cfg["records"]["tasks"] / f"{date.today().isoformat()}_backfill_drafts.md"
             if out.exists():
@@ -173,6 +223,10 @@ def main(argv=None) -> int:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(text)
             print(f"wrote {n} draft row(s) to {out} ({trimmed} trimmed); review it, then run: accept {out}")
+            if on_logged and not skip:
+                print(f"note: {on_logged} draft row(s) fall on days the LOG already has rows for; `--skip-logged-days` leaves them out")
+            elif on_logged:
+                print(f"{on_logged} draft row(s) left out because their day already has a LOG row")
             return 0
         if a[:1] == ["accept"] and len(a) == 2:
             rc, msg = accept(root, Path(a[1]))

@@ -264,6 +264,17 @@ class Drafts(Served, GitRepo):
         self.assertIn("secret", html)
         self.assertEqual(self.rows_in_log(), [])
 
+    def test_an_origin_row_is_offered_once_and_not_again_after_it_is_accepted(self):
+        row = "| 2025-12-01 | `meta` | History before this repo is not in git; add it from outside sources or by hand | inferred:abc1234#origin |"
+        self.file.write_text(self.file.read_text() + f"- [ ] {row}\n  <!-- origin of this repo: the first commit is abc1234 (Import) -->\n")
+        origin = [d for d in self.draft_rows() if "#origin" in d["row"]]
+        self.assertEqual(len(origin), 1)
+        n = origin[0]["n"]
+        self.post("drafts-save", {"f": self.file.name, "inc": str(n), f"row{n}": origin[0]["row"]})
+        self.assertEqual([d for d in self.draft_rows() if "#origin" in d["row"]], [])
+        _, html, _ = self.get("drafts")
+        self.assertNotIn("no commit", html)
+
     def test_a_forged_row_number_or_a_malformed_edit_is_refused(self):
         rows = self.draft_rows()
         _, html, _ = self.post("drafts-save", {"f": self.file.name, "inc": "99", "row99": "| 2026-01-01 | `a` | injected | task:x |"})

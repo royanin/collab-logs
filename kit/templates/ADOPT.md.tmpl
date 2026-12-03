@@ -31,7 +31,9 @@ cloning an adopted repo). Stop at every **GATE** and wait for the person. Text y
 4. Prove it: run `python3 <kitdir>/doctor.py` (it must have no FAIL), then `adopt.py prove --target .` from the kit source: it starts each installed agent fresh and
    checks that its answer to "what is the collaboration protocol here?" comes from the kit block and `PROTOCOL.md` (about 30 s; both runs are recorded in the ledger).
 5. Backfill (optional, bounded): LOG rows and queue rows from approved sources only; `inferred`; show what each row came from. `backfill.py draft` makes the review file from
-   git history (no model); `accept` adds the rows the person marked. Sessions launched outside the project, from a folder the person approved at Gate A: `usage_ledger.py list-outside
+   git history (no model); `accept` adds the rows the person marked. If the project already has a hand-written LOG, add `--skip-logged-days` so days it already covers are not drafted again.
+   If the first commit looks like an import, the draft starts with an `origin` row (history before the repo is not in git; fill it from the sources approved at Gate A).
+   Rows cite commit hashes: they stay valid only while history is not rewritten, so tell the person to commit the backfill before any rebase, and say so if history was rewritten. Sessions launched outside the project, from a folder the person approved at Gate A: `usage_ledger.py list-outside
    --folder DIR` (counts only), then, for each session the person includes, `usage_ledger.py import --folder DIR --session ID [--since T --until T] [--task SLUG]`.
    The same two choices exist as pages in `consent.py`: Gate A (folders; recorded in `docs/collab/gate_a.md`, read it before reading anything outside the repo) and Gate B (drafted rows, outside sessions).
 6. **GATE: review.** The person accepts, edits or rejects each draft row, then asks you to commit. Never push without a go-ahead.
