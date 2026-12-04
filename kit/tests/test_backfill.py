@@ -219,6 +219,16 @@ class Accept(Repo):
         self.assertNotIn("not accepted", (self.t / "plan/LOG.md").read_text())
         self.assertNotIn("[trimmed]", (self.t / "plan/LOG.md").read_text())
 
+    def test_a_log_with_a_by_column_gets_rows_that_say_they_were_drafted_later_and_who_accepted_them(self):
+        self.t.joinpath("plan/LOG.md").write_text("# Log\n\n| Date | Area | What | Pointer | By |\n|---|---|---|---|---|\n| 2026-03-01 | `kit` | existing | task:x | codex/gpt-x · Ann |\n")
+        self.review.write_text("- [x] | 2026-01-05 | `src` | from history | inferred:bbb1111 |\n- [x] | 2026-01-06 | `src` | from an old log | harvested:plan/LOG.md#L4 |\n")
+        rc, msg = B.accept(self.t, self.review)
+        self.assertEqual(rc, 0, msg)
+        rows = [l for l in (self.t / "plan/LOG.md").read_text().splitlines() if l.startswith("| 2026")]
+        self.assertTrue(rows[0].endswith("| inferred:bbb1111 | backfill · Test User |") or " | backfill · " in rows[0], rows[0])
+        self.assertIn(" | harvest · ", rows[1])
+        self.assertEqual(lint_log.lint((self.t / "plan/LOG.md").read_text().splitlines()), [])
+
     def test_refuses_rows_that_fail_lint_or_are_missing(self):
         before = (self.t / "plan/LOG.md").read_text()
         self.review.write_text("- [x] | 2026-01-01 | `src` | " + "x" * 200 + " | inferred:aaa0000 |\n")

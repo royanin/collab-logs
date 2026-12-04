@@ -71,17 +71,21 @@ def split_row(line: str) -> list:
 
 
 def parse_log(text: str) -> list:
-    """Rows of the form `| yyyy-mm-dd | area | what | pointer |`. Extra pipes in the middle belong to the text; other lines are ignored."""
-    rows = []
+    """Rows of the form `| yyyy-mm-dd | area | what | pointer |`, or with a last `by` cell when the table header has a `By` column. Extra pipes in the middle belong to the text; other lines are ignored."""
+    rows, has_by = [], False
     for n, line in enumerate(text.splitlines(), 1):
+        if re.match(r"^\|\s*Date\s*\|", line, re.I):
+            has_by = bool(re.search(r"\|\s*By\s*\|?\s*$", line.strip(), re.I))
+            continue
         if not re.match(r"^\|\s*\d{4}-\d{2}-\d{2}[^|]*\|", line):         # a date, or a range such as 2026-09-08/09
             continue
         c = split_row(line)
         if len(c) < 3:
             continue
+        by = c.pop() if has_by and len(c) >= 5 else ""
         pointer = c[-1] if len(c) >= 4 else ""
         what = " | ".join(c[2:-1]) if len(c) >= 4 else c[2]
-        rows.append({"n": n, "date": c[0], "area": c[1].strip("`"), "what": what, "pointer": pointer,
+        rows.append({"n": n, "date": c[0], "area": c[1].strip("`"), "what": what, "pointer": pointer, "by": by,
                      "slugs": SLUG_RE.findall(pointer), "inferred": "inferred" in pointer})
     return rows
 
@@ -520,7 +524,7 @@ def page_log(data: Data, L: Links, q: dict) -> str:
     if task:
         rows = [r for r in rows if task in r["slugs"] or task in r["pointer"]]
     if text:
-        rows = [r for r in rows if text.lower() in (r["what"] + " " + r["pointer"] + " " + r["area"]).lower()]
+        rows = [r for r in rows if text.lower() in (r["what"] + " " + r["pointer"] + " " + r["area"] + " " + r.get("by", "")).lower()]
     if since:
         rows = [r for r in rows if r["date"][:10] >= since]
     if until:
@@ -539,8 +543,9 @@ def page_log(data: Data, L: Links, q: dict) -> str:
             f'<select name="order" aria-label="order"><option value="">newest first</option><option value="asc"{" selected" if order == "asc" else ""}>oldest first</option></select>'
             '<button>Filter</button>' + (f'<a class="clear" href="{esc(L.page("log"))}">Clear filters</a>' if active else "") + '</form>')
     body = [f"<h1>LOG</h1><p class=sub>{total} of {len(data.log)} rows" + (f", showing {len(shown)}" if len(shown) < total else "") + ".</p>", form]
-    body.append(table(["date", "area", "what happened", "pointer"], stack=True, rows=
-                      [[date_html(r), f'<span class="d">{esc(r["area"])}</span>', what_html(r, L), pointer_html(r, L, data)] for r in shown]))
+    show_by = any(r.get("by") for r in data.log)
+    body.append(table(["date", "area", "what happened", "pointer"] + (["by"] if show_by else []), stack=True, rows=
+                      [[date_html(r), f'<span class="d">{esc(r["area"])}</span>', what_html(r, L), pointer_html(r, L, data)] + ([esc(r.get("by", ""))] if show_by else []) for r in shown]))
     if len(shown) < total and not L.export:
         body.append(f'<p><a href="{esc(L.page("log", **{**q, "all": "1"}))}">Show all {total} rows</a></p>')
     return layout("LOG", "".join(body), L, "log", data)
@@ -553,7 +558,7 @@ def page_row(data: Data, L: Links, n: int) -> str:
         return ""
     r = rows[idx]
     b = [f"<h1>{esc(r['date'])} &middot; {esc(r['area'])}</h1>", f'<p style="font-size:17px">{inline(r["what"], L)}</p>']
-    b.append(f'<dl class="kv"><dt>pointer</dt><dd>{pointer_html(r, L, data)}</dd><dt>LOG line</dt><dd>{r["n"]} of <code>{esc(str(data.log_path.relative_to(data.root)))}</code></dd></dl>')
+    b.append(f'<dl class="kv"><dt>pointer</dt><dd>{pointer_html(r, L, data)}</dd>' + (f'<dt>by</dt><dd>{esc(r["by"])}</dd>' if r.get("by") else "") + f'<dt>LOG line</dt><dd>{r["n"]} of <code>{esc(str(data.log_path.relative_to(data.root)))}</code></dd></dl>')
     for h in HASH_RE.findall(r["pointer"]):
         c = data.commit(h) if h in data.commits_ok else None
         if c:
@@ -713,7 +718,7 @@ def page_task(data: Data, L: Links, slug: str) -> str:
               for k, v in sorted(by.items(), key=lambda x: str(x[0]))], (3, 4)))
     ev = [e for e in data.journal if e.get("task") == slug]
     if ev:
-        b.append("<h2>Task journal</h2>" + table(["time", "event", "agent", "user"], [[esc(e.get("ts", "")[:16]), esc(e.get("event", "")), esc(e.get("agent", "")), esc(e.get("git_user", ""))] for e in ev]))
+        b.append("<h2>Task journal</h2>" + table(["time", "event", "by", "covers", "user"], [[esc(e.get("ts", "")[:16]), esc(e.get("event", "")), esc(e["by_agent"] + ("/" + e["by_model"] if e.get("by_model") not in (None, "", "unknown") and e["by_agent"] not in ("human", "unknown") else "") if e.get("by_agent") else "(not recorded)"), esc(e.get("agent", "")), esc(e.get("git_user", ""))] for e in ev]))
     if d:
         _, body = front_matter(d["path"].read_text(errors="replace"))
         b.append("<h2>Task doc</h2>" + markdown(body, L, d["rel"]))

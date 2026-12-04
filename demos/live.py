@@ -97,6 +97,33 @@ def leftover_kind(files: list, usage: str) -> str:
     return "usage ledger only" if all(f.startswith(usage) for f in files) else "files: " + ", ".join(f for f in files if not f.startswith(usage))[:200]
 
 
+def provenance(run: Run) -> list:
+    """Who the records say did the work: the LOG's `by` cells, the task journal's `by_agent`, the commits' `Agent:` trailers. Read from the repo, not from what the agent said."""
+    out = []
+    toml = (run.out / "collab.toml").read_text().split("[legacy]")[0] if (run.out / "collab.toml").exists() else ""
+    m = re.search(r'^log = "([^"]+)"', toml, re.M)
+    log = run.out / (m.group(1) if m else "plan/LOG.md")
+    text = log.read_text() if log.is_file() else ""
+    if re.search(r"^\|\s*Date\s*\|.*\|\s*By\s*\|?\s*$", text, re.I | re.M):
+        cells = [[c.strip() for c in l.strip().strip("|").split("|")] for l in text.splitlines() if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)]
+        by = [c[4] for c in cells if len(c) >= 5 and c[4]]
+        out.append(f"LOG rows with a `by` cell: {len(by)} of {len(cells)}; values: {', '.join(sorted(set(by))) or 'none'}")
+    ev = []
+    for f in sorted((run.out / usage_dir(run.out)).glob("tasks_*.jsonl")) if (run.out / usage_dir(run.out)).is_dir() else []:
+        for l in f.read_text().splitlines():
+            try:
+                ev.append(json.loads(l))
+            except ValueError:
+                pass
+    if ev:
+        kinds = sorted({f"{e.get('by_agent', 'not recorded')}/{e.get('by_model', '-')}" for e in ev})
+        out.append(f"task journal: {len(ev)} event(s); who issued them: {', '.join(kinds)}")
+    log_out = run.git("log", "--format=%(trailers:key=Agent,valueonly,separator=;)").stdout.split("\n")
+    seen = [x for x in log_out if x.strip()]
+    out.append(f"commits with an `Agent:` trailer: {len(seen)} of {len(log_out) - 1}; values: {', '.join(sorted(set(seen))) or 'none'}")
+    return out
+
+
 def agent_step(run: Run, step: dict, n: int, model: str, usd: float, timeout: int, agent_cmd: str, agent: str = "claude") -> dict:
     before = head(run)
     rec = {"id": step["id"], "title": step["title"], "kind": "agent", "prompt": step["prompt"]}
@@ -183,7 +210,7 @@ def execute(name: str, out: Path, model: str | None = "haiku", usd: float = 1.5,
         print(f"  -> exit {rec.get('exit', 'ok')}, {len(rec['commits'])} commit(s)" + (f", left: {rec['leftover']}" if rec.get("leftover") else ""), flush=True)
         if rec.get("exit") not in (None, 0):
             break                                                   # an agent that failed or timed out: stop, the report says where
-    notes = live["observe"](run, results) if live.get("observe") else []
+    notes = (live["observe"](run, results) if live.get("observe") else []) + provenance(run)
     summary = {"demo": name, "agent": agent, "model": model or "the Codex default", "max_usd_per_step": usd, "steps": results, "observations": notes}
     (run.runs / "run.json").write_text(json.dumps(summary, indent=2) + "\n")
     (run.runs / "REPORT.md").write_text(report_md(summary))

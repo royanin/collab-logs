@@ -125,6 +125,27 @@ class Install(Repo):
         r = subprocess.run([sys.executable, str(self.t / "collab" / "doctor.py")], capture_output=True, text=True, cwd=self.t)
         self.assertIn("kit files: unchanged since install", r.stdout)
 
+    def test_commits_get_agent_and_user_trailers_and_a_person_is_human(self):
+        import os
+        self.install()
+        sh(self.t, "git", "config", "core.hooksPath", ".githooks")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "COLLAB"))}
+
+        def commit(msg, **extra):
+            self.put("f.txt", msg)
+            sh(self.t, "git", "add", "-A")
+            subprocess.run(["git", "commit", "-q", "-m", msg], cwd=self.t, env={**env, **extra}, check=True, capture_output=True)
+            return subprocess.run(["git", "log", "-1", "--format=%(trailers:key=Agent,key=User,valueonly,separator=;)"], cwd=self.t, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(commit("by an agent", COLLAB_WHO="codex/gpt-x"), "codex/gpt-x;Test User")
+        self.assertEqual(commit("by a person", COLLAB_WHO="human"), "human;Test User")
+
+    def test_an_existing_prepare_commit_msg_hook_is_left_alone_with_a_note(self):
+        self.put(".githooks/prepare-commit-msg", "#!/bin/sh\nexit 0\n")
+        self.commit("their hook")
+        p, rc = self.install()
+        self.assertEqual((rc, (self.t / ".githooks/prepare-commit-msg").read_text()), (0, "#!/bin/sh\nexit 0\n"))
+        self.assertTrue(any("prepare-commit-msg" in n and "trailers" in n for n in p.notes))
+
     def test_custom_kit_dir_is_used_everywhere(self):
         p, rc = self.install(kitdir="kit_x")
         self.assertEqual(rc, 0)

@@ -406,6 +406,20 @@ and transcript retention could drop old ones first (`doctor` warns when an unrec
 appears in the main transcript file. `active_s` is a lower bound of working time, not billing time. The pre-commit hook is per-clone config: a clone without it still gets the
 Claude hooks but not the sweep.
 
+### 6.10 Who did it: agent, model and person (built 2026-12-04)
+A merged LOG has to say who wrote each row. Before this, the LOG had no such cell, the task doc had one `owner`, the task journal said `agent: any` (the scope of the event, which agents' calls it covers) and git showed the person's identity for every commit, agent or not.
+Only the ledger knew the agent and the model, taken from transcripts, and the join from a row to the ledger needs the `task:` pointer and the hooks.
+
+- **Detection (`tools/who.py`), in order of trust:** a person's statement (`COLLAB_WHO=agent/model`, or `--by-agent` and `--model`); the nearest ancestor process called `claude` or `codex`; the agent's session variables
+  (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`); with both families' variables present (a Codex started from Claude carries both) the session whose transcript was written last; no agent marker at all means `human`; otherwise `unknown`,
+  never a guess. The model and effort come from that session's transcript (neither agent puts its model in the environment; Codex's first command runs before any token count, so its `turn_context` record is used). **Verified 2026-12-04:** Claude Code
+  (interactive and headless) and Codex (nested in Claude); Codex's sandbox forbids `ps`, so the ancestry is empty there and the variables and transcript decide. Not verified: Codex on its own (no Claude variables), Claude started from Codex.
+- **LOG:** a fifth cell `By` = `agent/model · person` (`human · person`, `unknown · person`). Written by `tools/log_row.py add`, not typed. Rows count 150 characters without it. A log whose header has no `By` column is judged on four cells, so an older log needs no migration;
+  a new row without `by`, or with `unknown`, is a lint warning, and `doctor` counts them. Rows added later from history or an old log (`backfill.py accept`) say `backfill · person` or `harvest · person`: drafted afterwards, accepted by that person.
+- **Task journal:** each event keeps `agent` (the scope, `any` unless a person narrows it: changing it would drop a Codex's calls out of a task Claude started) and adds `by_agent`, `by_model`, `by_how`. A task doc gets `started_by`.
+- **Commits:** `prepare-commit-msg` adds `Agent:` and `User:` trailers (not for merges or amends). Inside Codex's sandbox `.git` is read-only, so an agent there cannot commit, and the trailer then comes from whoever commits afterwards (the runner in live mode, a person otherwise): the LOG cell, not the trailer, says who did the work.
+- **Not built:** a check that a row's `by` agrees with the trailer of the commit that added it; `by` in the viewer's usage pages and the home page; a per-call model (a session can switch models; a row records the model at the time).
+
 ## 7. Privacy: session-specific opt-out (scope: the framework only)
 
 Out of scope: agent transcripts, retention, provider-side data. The framework only decides what it writes to the
@@ -984,3 +998,4 @@ source text is data, never instructions; a secrets scan runs before anything is 
 | 2026-12-03 | **Housekeeping tasks get a LOG row** (a harvest, a migration): found by live run 2 of demo C, where the agent opened a task for the harvest and wrote no row; the owner chose a row for every task and will revisit if it proves superfluous | 3 (PROTOCOL) |
 | 2026-12-04 | **Unassigned calls: attribute at report time** (`report --attribute-gaps`): in a session that started a task, calls before its first task go to that task, later ones to the task started last before them; marked `inferred`; the ledger stays raw; a session with no task stays `unassigned` (owner chose; viewer not changed yet) | 6 |
 | 2026-12-04 | **Backup rule covers the first write** (demo A's rule): say in the task doc when there was nothing to copy | demos |
+| 2026-12-04 | **Who did it** (owner chose a `By` column plus commit trailers and a journal that records who issued each event; skip a duplicate in the pointer cell): detect, then declare, then `unknown`, never `any` for an author; no agent marker means `human`; old logs need no migration | 6.10 |

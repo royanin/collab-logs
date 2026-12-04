@@ -7,9 +7,8 @@ Order of trust, first match wins, and the result says which one was used (`how`)
 1. a person's explicit statement: the `COLLAB_WHO` environment variable (`agent/model`) or the `--agent`/`--model` a caller passes;
 2. detection: the nearest ancestor process called `claude` or `codex`; where that cannot be read (Codex's sandbox forbids `ps`) the agent's own session variables; a Codex started from
    Claude carries both sets, and then the session whose transcript was written most recently is the one running this command (the outer agent is waiting); the model comes from that session's transcript, the same files the usage ledger reads (neither agent puts its model in the environment);
-3. `unknown`. Never a guess: the lint and `doctor` list rows that say `unknown`.
-
-A person working without an agent is `human`. Python 3.9+, standard library only."""
+3. no agent process and no agent variable at all: `human` (a person at a terminal; both agents set their variables for every command they run, which was checked on 2026-12-04);
+   `unknown` is for what cannot be told apart (both families set and no transcript to decide, or a model that is not in the transcript). Never a guess: the lint and `doctor` list rows that say `unknown`. Python 3.9+, standard library only."""
 from __future__ import annotations
 
 import argparse
@@ -63,7 +62,7 @@ def agent_of(env: dict, procs: list) -> tuple:
         return "claude", "environment"
     if codex:
         return "codex", "environment"
-    return UNKNOWN, "no agent process or variable found"
+    return "human", "no agent process or variable found: a person at a terminal"
 
 
 def session_of(agent: str, env: dict) -> str:
@@ -149,14 +148,20 @@ def text(w: dict) -> str:
     return f"{who} · {w['user']}"
 
 
+def trailers(w: dict) -> list:
+    """Commit trailers: `Agent: claude/claude-sonnet-5-5` (or `human`, `unknown`) and `User: person`."""
+    return [f"Agent: {w['agent'] if w['agent'] in ('human', UNKNOWN) else w['agent'] + '/' + w['model']}", f"User: {w['user']}"]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--trailers", action="store_true", help="print the two commit trailers, one per line (used by the prepare-commit-msg hook)")
     ap.add_argument("--agent", default="")
     ap.add_argument("--model", default="")
     a = ap.parse_args(argv)
     w = detect(a.agent, a.model)
-    print(json.dumps(w) if a.json else text(w))
+    print("\n".join(trailers(w)) if a.trailers else json.dumps(w) if a.json else text(w))
     return 0
 
 

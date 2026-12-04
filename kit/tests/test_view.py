@@ -87,6 +87,14 @@ class Parsing(Proj):
         self.assertTrue(rows[3]["inferred"])
         self.assertEqual(rows[2]["pointer"], "L123")
 
+    def test_a_by_column_is_read_when_the_header_has_one_and_the_pointer_stays_the_pointer(self):
+        text = ("| Date | Area | What happened | Pointer | By |\n|---|---|---|---|---|\n"
+                "| 2026-01-02 | `kit` | did | a | task:2026-01-02-alpha | codex/gpt-x · Ann |\n| 2026-01-03 | `kit` | no by yet | task:2026-01-02-alpha |\n")
+        rows = V.parse_log(text)
+        self.assertEqual([(r["what"], r["pointer"], r["by"]) for r in rows], [("did | a", "task:2026-01-02-alpha", "codex/gpt-x · Ann"), ("no by yet", "task:2026-01-02-alpha", "")])
+        old = V.parse_log("| Date | Area | What | Pointer |\n|---|---|---|---|\n| 2026-01-02 | `kit` | did | task:x |\n")
+        self.assertEqual((old[0]["pointer"], old[0]["by"]), ("task:x", ""))
+
     def test_queue_tables_and_prose_survive(self):
         self.assertEqual(len(self.data.queue_tables), 1)
         self.assertEqual(len(self.data.queue_tables[0]["rows"]), 2)

@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import unittest
 import unittest.mock
@@ -10,6 +11,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_collab import Project, _claude, _w  # noqa: E402
+import doctor as D  # noqa: E402
+import lint_log as LL  # noqa: E402
+import log_row as R  # noqa: E402
 import task as T  # noqa: E402
 import usage_common as C  # noqa: E402
 import usage_ledger as L  # noqa: E402
@@ -26,9 +30,9 @@ class AgentOf(unittest.TestCase):
         self.assertEqual(W.agent_of({"CODEX_THREAD_ID": "t"}, []), ("codex", "environment"))
         self.assertEqual(W.agent_of({"CLAUDECODE": "1"}, []), ("claude", "environment"))
 
-    def test_both_families_without_a_process_and_nothing_at_all_are_unknown_not_a_guess(self):
+    def test_both_families_without_a_process_are_unknown_not_a_guess_and_no_agent_at_all_is_a_person(self):
         self.assertEqual(W.agent_of({"CLAUDECODE": "1", "CODEX_CI": "1"}, [])[0], "unknown")
-        self.assertEqual(W.agent_of({}, ["zsh"])[0], "unknown")
+        self.assertEqual(W.agent_of({}, ["zsh"])[0], "human")
 
 
 class Detect(Project):
@@ -38,10 +42,11 @@ class Detect(Project):
         w = W.detect("claude", "claude-y", env={}, procs=[], user="Ann")
         self.assertEqual((W.text(w), w["how"]), ("claude/claude-y · Ann", "declared"))
 
-    def test_nothing_found_is_unknown_and_says_so_in_the_cell(self):
-        w = W.detect(env={}, procs=[], user="Ann")
-        self.assertEqual(W.text(w), "unknown · Ann")
-        self.assertEqual(W.text(W.detect("human", env={}, procs=[], user="Ann")), "human · Ann")
+    def test_no_agent_at_all_is_a_person_and_an_undecidable_case_says_unknown_in_the_cell(self):
+        self.assertEqual(W.text(W.detect(env={}, procs=[], user="Ann")), "human · Ann")
+        w = W.detect(env={"CLAUDECODE": "1", "CODEX_CI": "1"}, procs=[], user="Ann")
+        self.assertEqual((W.text(w), W.trailers(w)), ("unknown · Ann", ["Agent: unknown", "User: Ann"]))
+        self.assertEqual(W.trailers(W.detect("claude", "claude-y", env={}, procs=[], user="Ann")), ["Agent: claude/claude-y", "User: Ann"])
 
     def test_the_model_comes_from_the_sessions_transcript(self):
         proj = self.d / "claude-home" / "p"
@@ -90,12 +95,17 @@ class Journal(Project):
         self.assertEqual((row["agent"], row["by_agent"], row["by_model"], row["by_how"]), ("any", "codex", "gpt-x", "declared"))
         self.assertIn("by codex/gpt-x", out)
 
-    def test_when_nobody_can_say_the_event_says_unknown_and_the_output_asks_for_a_declaration(self):
-        for v in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_CI", "COLLAB_WHO"):
-            self.addCleanup(lambda v=v, old=__import__("os").environ.pop(v, None): old and __import__("os").environ.__setitem__(v, old))
-        row, out = self._start()
+    def test_when_detection_cannot_decide_the_event_says_unknown_and_the_output_asks_for_a_declaration(self):
+        row, out = self._start(env={"CLAUDECODE": "1", "CODEX_CI": "1", "CLAUDE_CODE_SESSION_ID": "", "CODEX_THREAD_ID": "", "COLLAB_WHO": ""})
         self.assertEqual((row["agent"], row["by_agent"], row["by_model"]), ("any", "unknown", "unknown"))
         self.assertIn("--by-agent", out)
+
+    def test_a_person_with_no_agent_is_recorded_as_human(self):
+        import os
+        clean = {k: "" for k in list(os.environ) if k.startswith(("CLAUDE", "CODEX", "COLLAB_WHO"))}
+        row, out = self._start(env=clean)
+        self.assertEqual(row["by_agent"], "human")
+        self.assertNotIn("--by-agent", out)
 
     def test_the_task_doc_says_who_started_it(self):
         tpl = self.root / C.CFG["tasks"]["template"]
@@ -104,6 +114,91 @@ class Journal(Project):
         self._start("--by-agent", "claude", "--model", "claude-x")
         doc = next((self.root / C.CFG["records"]["tasks"]).glob("*.md")).read_text()
         self.assertIn(f"started_by: claude/claude-x · {C.git_user()}", doc)
+
+
+LOG_BY = "# Log\n\n| Date | Area | What happened | Pointer | By |\n|---|---|---|---|---|\n"
+LOG_OLD = "# Log\n\n| Date | Area | What happened | Pointer |\n|---|---|---|---|\n"
+
+
+class LintBy(unittest.TestCase):
+    def test_a_log_with_a_by_column_wants_the_cell_and_a_log_without_one_is_judged_on_four(self):
+        row4 = "| 2026-01-02 | `x` | did it | task:t |"
+        self.assertEqual(LL.lint((LOG_OLD + row4).splitlines()), [])
+        msgs = [m for _, m in LL.lint((LOG_BY + row4).splitlines())]
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("no `by` cell", msgs[0])
+        self.assertEqual(LL.lint((LOG_BY + row4 + " claude/claude-x · Ann |").splitlines()), [])
+
+    def test_unknown_is_reported_and_the_by_cell_does_not_count_toward_the_length(self):
+        msgs = [m for _, m in LL.lint((LOG_BY + "| 2026-01-02 | `x` | did it | task:t | unknown · Ann |").splitlines())]
+        self.assertTrue(len(msgs) == 1 and "could not be detected" in msgs[0])
+        text = "a" * 110
+        row = f"| 2026-01-02 | `x` | {text} | task:t | claude/a-very-long-model-name-for-the-test · Ann Lee |"
+        self.assertGreater(len(row), 150)
+        self.assertEqual(LL.lint((LOG_BY + row).splitlines()), [])
+
+
+class LogRow(Project):
+    def _log(self, text=LOG_BY):
+        f = self.root / "plan" / "LOG.md"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+        return f
+
+    def _add(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = R.main(["add", *args])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_a_row_is_appended_with_the_by_cell_and_the_pointer_from_the_task(self):
+        f = self._log()
+        rc, out, _ = self._add("--area", "kit", "--text", "did a | thing", "--task", "2026-01-02-x", "--date", "2026-01-02", "--by-agent", "codex", "--model", "gpt-x")
+        self.assertEqual(rc, 0)
+        self.assertEqual(f.read_text().splitlines()[-1], f"| 2026-01-02 | `kit` | did a / thing | task:2026-01-02-x | codex/gpt-x · {C.git_user()} |")
+        self.assertEqual(LL.lint(f.read_text().splitlines()), [])
+
+    def test_the_active_task_is_the_default_pointer_and_none_is_an_error(self):
+        f = self._log()
+        rc, _, err = self._add("--area", "kit", "--text", "x", "--by-agent", "human")
+        self.assertEqual(rc, 2)
+        self.assertIn("no task is active", err)
+        C.tasks_file(C.git_user()).parent.mkdir(parents=True, exist_ok=True)
+        C.tasks_file(C.git_user()).write_text(json.dumps({"ts": "2000-01-01T00:00:00.000Z", "event": "start", "task": "t1", "agent": "any", "git_user": C.git_user()}) + "\n")
+        rc, out, _ = self._add("--area", "kit", "--text", "x", "--by-agent", "human")
+        self.assertEqual(rc, 0)
+        self.assertIn("| task:t1 | human · ", f.read_text())
+
+    def test_a_row_over_the_limit_is_refused_and_nothing_is_written(self):
+        f = self._log()
+        before = f.read_text()
+        rc, _, err = self._add("--area", "kit", "--text", "x" * 200, "--task", "t", "--by-agent", "human")
+        self.assertEqual((rc, f.read_text()), (1, before))
+        self.assertIn("limit 150", err)
+
+    def test_an_older_log_gets_a_four_cell_row_and_an_undetected_agent_warns(self):
+        f = self._log(LOG_OLD)
+        rc, _, _ = self._add("--area", "kit", "--text", "x", "--task", "t", "--by-agent", "human")
+        self.assertEqual((rc, f.read_text().splitlines()[-1].count("|")), (0, 5))
+        f = self._log()
+        env = {"CLAUDECODE": "1", "CODEX_CI": "1", "CLAUDE_CODE_SESSION_ID": "", "CODEX_THREAD_ID": "", "COLLAB_WHO": ""}
+        with unittest.mock.patch.dict("os.environ", env), unittest.mock.patch.object(W, "ancestry", return_value=[]):
+            rc, _, err = self._add("--area", "kit", "--text", "x", "--task", "t")
+        self.assertEqual(rc, 0)
+        self.assertIn("could not be detected", err)
+        self.assertIn("| unknown · ", f.read_text())
+
+
+class DoctorProvenance(LogRow):
+    def line(self):
+        return next((m for lvl, name, m in D.checks(self.root) if name == "LOG provenance"), None)
+
+    def test_doctor_counts_rows_without_by_and_with_unknown_and_stays_quiet_for_an_older_log(self):
+        self._log(LOG_BY + "| 2026-01-02 | `x` | a | task:t |\n| 2026-01-03 | `x` | b | task:t | unknown · Ann |\n| 2026-01-04 | `x` | c | task:t | codex/g · Ann |\n")
+        self.assertIn("3 row(s): 1 with no `by`, 1 unknown", self.line())
+        self._log(LOG_OLD + "| 2026-01-02 | `x` | a | task:t |\n")
+        self.assertIsNone(self.line())
+        self._log(LOG_BY + "| 2026-01-04 | `x` | c | task:t | codex/g · Ann |\n")
+        self.assertIn("each says who wrote it", self.line())
 
 
 if __name__ == "__main__":

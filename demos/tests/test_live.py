@@ -71,6 +71,8 @@ class Live(unittest.TestCase):
         self.assertIn("no database was created", obs)               # the fake agent built nothing
         self.assertIn("no site/index.html", obs)
         self.assertIn("task docs written by the agent: 0", obs)
+        self.assertIn("commits with an `Agent:` trailer:", obs)     # who the records say did the work is read from the repo too
+        self.assertIn("LOG rows with a `by` cell: 0 of 0", obs)
 
     def test_the_manifest_says_live_and_check_demo_does_not_judge_it(self):
         m = json.loads((self.out / ".demo-manifest.json").read_text())

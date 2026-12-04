@@ -42,7 +42,7 @@ KIT = HERE.parent                          # kit/
 BLOCK_RE = re.compile(r"<!-- collab:begin.*?<!-- collab:end -->\n?", re.S)
 INSTALL_KEYS = ("project", "adoption_status")      # other {{ }} (task, user, date) are filled later by task.py; leave them
 DEFAULT_KITDIR = "collab"
-CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "lint_log.py", "backfill.py", "secrets_scan.py", "status.py", "doctor.py", "view.py", "consent.py"]
+CODE = ["collab_config.py", "usage_common.py", "usage_ledger.py", "task.py", "check_log_row.py", "lint_log.py", "backfill.py", "secrets_scan.py", "status.py", "doctor.py", "view.py", "consent.py", "who.py", "log_row.py"]
 DOC_EXT = (".md", ".txt", ".rst")
 
 
@@ -356,6 +356,17 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
             early = " NOTE: the existing hook has a top-level `exit`; place this line before it by hand." if re.search(r"^exit\b", old, re.M) else ""
             p.proposals.append({"path": ".githooks/pre-commit", "kind": "chain", "old": old, "new": old.rstrip("\n") + "\n" + call + "\n",
                                 "why": "usage recording and the LOG check run after the existing hook, which is otherwise untouched." + early})
+    pcm_rel, pcm = ".githooks/prepare-commit-msg", target / ".githooks" / "prepare-commit-msg"
+    pcm_new = rewrite((KIT / "githooks" / "prepare-commit-msg").read_text(), p)
+    if not pcm.exists():
+        p.writes[pcm_rel] = (pcm_new.encode(), 0o755)
+        p.desired[pcm_rel] = (pcm_new.encode(), 0o755)
+    elif pcm.read_text() == pcm_new or pcm_rel in owned_by_kit(target):
+        p.desired[pcm_rel] = (pcm_new.encode(), 0o755)
+        if pcm.read_text() == pcm_new:
+            p.skipped.append((pcm_rel, "identical"))
+    else:
+        p.notes.append(f"{pcm_rel} already exists and is not the kit's: commits will not get `Agent:` and `User:` trailers until its owner adds the lines from kit/githooks/prepare-commit-msg (the install does not edit it).")
     # .gitignore / .gitattributes: proposals only, computed rather than assumed (F6)
     probe = [f"{p.records['usage']}/x.csv", f"{p.records['usage']}/tasks_x.jsonl", ".collab/x", ".claude/settings.local.json"]
     ign = [git(target, "check-ignore", "-q", f).returncode == 0 for f in probe]

@@ -212,6 +212,10 @@ def accept_rows(root: Path, rows: list, dry: bool = False) -> tuple:
     if probs:
         return 1, "not accepted:\n" + "\n".join(f"  row {n - 2}: {m}" for n, m in probs)
     lines = log.read_text().splitlines()
+    head = next((l for l in lines if re.match(r"^\|\s*Date\s*\|", l.strip(), re.I)), "")
+    if re.search(r"\|\s*By\s*\|?\s*$", head.strip(), re.I):                  # the LOG has a `By` column: these rows were drafted later from history or an old log, so say that and who accepted them
+        person = subprocess.run(["git", "-C", str(root), "config", "user.name"], capture_output=True, text=True).stdout.strip() or "unknown"
+        rows = [r if len(lint_log.cells(r)) >= 5 else r.rstrip().rstrip("|").rstrip() + f" | {'harvest' if 'harvested:' in r else 'backfill'} · {person} |" for r in rows]
     sep = next((i for i, l in enumerate(lines) if re.match(r"^\|[\s:|-]+\|?$", l) and i > 0 and lines[i - 1].lstrip().lower().startswith("| date")), None)
     if sep is None:
         return 1, "the LOG has no table header to insert after"

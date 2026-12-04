@@ -1,0 +1,10 @@
+#!/bin/bash
+# Adds `Agent:` and `User:` trailers to a commit message (who made it: claude/<model>, codex/<model>, human; the person), found by tools/who.py.
+# Never fails or delays a commit: any problem leaves the message as it was. Merges, squashes and amends are left alone.
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+case "$2" in merge|squash|commit) exit 0 ;; esac
+[ -f "$root/tools/who.py" ] || exit 0
+args=()
+while IFS= read -r line; do [ -n "$line" ] && args+=(--trailer "$line"); done < <(python3 "$root/tools/who.py" --trailers 2>/dev/null)
+[ ${#args[@]} -gt 0 ] && git interpret-trailers --in-place --if-exists replace "${args[@]}" "$1" 2>/dev/null
+exit 0

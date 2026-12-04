@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -112,6 +113,18 @@ def checks(root: Path) -> list:
             add("WARN" if probs else "OK", "LOG lint", f"{len(probs)} problem(s); first: line {probs[0][0]}: {probs[0][1]}" if probs else "rows are well-formed")
     except Exception as e:                    # noqa: BLE001
         add("WARN", "LOG lint", f"could not check: {e}")
+    # 7c2. who wrote the LOG rows (only for a LOG whose header has a `By` column)
+    try:
+        log = root / cfg["records"]["log"]
+        text = log.read_text() if log.is_file() else ""
+        if re.search(r"^\|\s*Date\s*\|.*\|\s*By\s*\|?\s*$", text, re.I | re.M):
+            import lint_log
+            body = [lint_log.cells(l) for l in text.splitlines() if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)]
+            none = sum(1 for c in body if len(c) < 5 or not c[4])
+            unk = sum(1 for c in body if len(c) >= 5 and c[4].lower().startswith("unknown"))
+            add("WARN" if none or unk else "OK", "LOG provenance", f"{len(body)} row(s): {none} with no `by`, {unk} unknown" + ("; add rows with log_row.py so the agent, model and person are filled in" if none or unk else "; each says who wrote it"))
+    except Exception as e:                    # noqa: BLE001
+        add("WARN", "LOG provenance", f"could not check: {e}")
     # 7d. the project's own files that kept the standard names (the kit never reads them itself; an agent harvests them on request)
     legacy = {k: v for k, v in cfg.get("legacy", {}).items() if isinstance(v, str)}
     if legacy:

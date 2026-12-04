@@ -249,7 +249,7 @@ def ep3(ctx):
                  [f"`derive.py` (first version buckets by the month as written in the file): {d}", "Handed to Codex: wrote `build_site.py`, built `site/index.html`."],
                  f"Tables and site built. Monthly counts as first derived: {d}. **Suspicious:** every month has the same count, and January has a trip that started at 23:40 on the 31st.",
                  "Decision: bucket by the month as written for now; revisit (see the next task).", "- Check month bucketing: local month vs UTC month.")
-    ctx.log_row("site", "Derived monthly tables; Codex built the static site (task spans two agents)", f"task:{slug}")
+    ctx.log_row("site", "Derived monthly tables; Codex built the static site (task spans two agents)", f"task:{slug}", by="codex/gpt-5.6-sol")
     ctx.queue_set([("A1", "Load February and March", "done", "", "`plan/tasks/2026-01-13-load-feb-mar.md`"), ("A2", "Derive monthly tables and build the site", "done", "", f"`plan/tasks/{slug}.md`"),
                    ("A3", "Check month bucketing: local vs UTC", "open", "compare derive output against an independent count", "")])
     ctx.task_end("claude")

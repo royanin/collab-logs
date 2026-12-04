@@ -4,7 +4,8 @@
     python3 tools/lint_log.py              # the whole file: print every problem; exit 1 if any
     python3 tools/lint_log.py --staged     # only the rows this commit adds (used by the git pre-commit hook): old rows are not judged
 
-Checks, per row `| date | area | what happened | pointer |`: four cells; a valid date (a range such as 2026-09-08/09 is fine); the row no longer than
+Checks, per row `| date | area | what happened | pointer | by |`: four or five cells (the `by` cell says who wrote the row, `agent/model · person`; a log whose header has no `By` column is
+judged on four, so an older log needs no migration; when the header has one, a new row without it, or with `unknown`, is reported); a valid date (a range such as 2026-09-08/09 is fine); the row (its first four cells) no longer than
 `log.row_max_chars` (default 150); an area and a pointer; dates not earlier than the row above (the log is oldest first; a union merge of two
 people's rows can interleave them). Lines that look like part of the table but are not rows are reported too. Everything is a warning
 for the pre-commit hook unless `log.enforce = true`. Exit 0 = clean, 1 = problems, 2 = could not run."""
@@ -39,11 +40,11 @@ def valid_date(s: str) -> bool:
 
 def lint(lines: list, max_chars: int = 150, only: set | None = None) -> list:
     """Problems as (line number, message). `only` limits the report to those line numbers (order is still checked against the row above)."""
-    out, prev, in_table = [], "", False
+    out, prev, in_table, has_by = [], "", False, False
     for n, line in enumerate(lines, 1):
         s = line.strip()
         if re.match(r"^\|\s*Date\s*\|", s, re.I):
-            in_table = True
+            in_table, has_by = True, bool(re.search(r"\|\s*By\s*\|?\s*$", s, re.I))
             continue
         if not in_table or not s or re.match(r"^\|[\s:|-]+\|?$", s):
             continue
@@ -58,12 +59,17 @@ def lint(lines: list, max_chars: int = 150, only: set | None = None) -> list:
                 out.append((n, f"not a valid row: need `| yyyy-mm-dd | area | what | pointer |` (got {len(c)} cell(s), date {c[0][:12]!r})"))
             continue
         if report:
-            if len(s) > max_chars:
-                out.append((n, f"row is {len(s)} characters (limit {max_chars}): shorten it and move detail to the task doc"))
+            core = "| " + " | ".join(c[:4]) + " |"
+            if len(core) > max_chars:
+                out.append((n, f"row is {len(core)} characters (limit {max_chars}): shorten it and move detail to the task doc"))
             if not c[1].strip("` "):
                 out.append((n, "empty area"))
-            if not c[-1].strip():
+            if not c[3].strip():
                 out.append((n, "empty pointer: point at the task doc (task:<slug>) or the commit"))
+            if has_by and (len(c) < 5 or not c[4]):
+                out.append((n, "no `by` cell: add rows with `python3 tools/log_row.py add` so the agent, model and person are filled in"))
+            elif has_by and c[4].lower().startswith("unknown"):
+                out.append((n, f"`by` says {c[4]!r}: the agent could not be detected; pass --by-agent and --model to log_row.py"))
             if prev and c[0][:10] < prev:
                 out.append((n, f"date {c[0][:10]} is earlier than the row above ({prev}): the log is oldest first"))
         prev = max(prev, c[0][:10])

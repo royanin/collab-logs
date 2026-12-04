@@ -11,6 +11,11 @@ One row per unit of work, about 150 characters, newest last. Detail goes in a ta
 must have a row; `tools/check_log_row.py` checks it (Claude Stop hook blocks once; pre-commit warns, or blocks when
 `log.enforce = true`). Rotation at about 300 rows or 100 KB.
 
+Every row says who wrote it, in a `By` cell: `agent/model · person` (or `human · person`). Add rows with `python3 tools/log_row.py add --area A --text "..." --task SLUG`:
+it finds the agent, the model and the person itself (`tools/who.py`: the agent's process, its session variables, its transcript) and never lets an unknown agent pass silently: the cell then says `unknown`
+and the lint reports it. If detection fails, pass `--by-agent claude|codex|human --model <your model id>`. `By` does not count toward the 150 characters. The same facts go into the task journal
+(`by_agent`, `by_model`), the task doc (`started_by`) and, as `Agent:` and `User:` trailers, into each commit.
+
 ## 3. Tasks and task docs
 - Start work with `python3 tools/task.py start <slug>`; end it with `task.py end`. A slug looks like `2026-01-15-short-name`.
 - `start` creates the task doc from the template with `status: planned`. **Write the plan before the work.** Update the doc

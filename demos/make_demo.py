@@ -124,8 +124,11 @@ class Ctx:
         m = re.search(rf'^{key} = "([^"]+)"', toml.read_text().split("[legacy]")[0], re.M) if toml.exists() else None
         return m.group(1) if m else default
 
-    def log_row(self, area: str, what: str, pointer: str) -> None:
-        self.append(self.record_path("log", "plan/LOG.md"), f"| {self.today} | `{area}` | {what} | {pointer} |\n")
+    def log_row(self, area: str, what: str, pointer: str, by: str = "claude/claude-sonnet-5-5") -> None:
+        """A LOG row. A scripted demo names the agent the story gives the work (`by`, default Claude); the cell is added only where the LOG's header has a `By` column."""
+        rel = self.record_path("log", "plan/LOG.md")
+        has_by = (self.out / rel).exists() and re.search(r"^\|\s*Date\s*\|.*\|\s*By\s*\|?\s*$", self.read(rel), re.I | re.M)
+        self.append(rel, f"| {self.today} | `{area}` | {what} | {pointer} |" + (f" {by} · {IDENT['name']} |" if has_by else "") + "\n")
 
     def queue_set(self, rows: list) -> None:
         """Rewrite the queue table: rows are (id, item, status, next step, task doc)."""

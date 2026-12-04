@@ -220,7 +220,7 @@ def ep3(ctx):
                  [f"New tests failed against the first version (exit {before.returncode}), as intended.", "Replaced `DictReader` with `csv.reader` plus a length check; tests pass."],
                  "The messy fixture yields 2 good rows and 2 skipped; the BOM no longer appears in the first column name; the empty file prints `empty file: nothing to summarize`.",
                  "Decision: skip ragged rows and say how many, rather than guess at their columns. Dead end: padding short rows with nulls, which hides real data problems.", "- README and release notes.")
-    ctx.log_row("core", "Made csvpeek tolerant of ragged rows, a BOM and empty files (Codex)", f"task:{slug}")
+    ctx.log_row("core", "Made csvpeek tolerant of ragged rows, a BOM and empty files (Codex)", f"task:{slug}", by="codex/gpt-5.6-sol")
     ctx.queue_set([("B1", "Core summary", "done", "", "`plan/tasks/2026-02-02-core-summary.md`"), ("B2", "`--format json`", "done", "", "`plan/tasks/2026-02-03-json-format.md`"),
                    ("B3", "Robustness: ragged rows, BOM, empty file", "done", "", f"`plan/tasks/{slug}.md`"), ("B4", "README and release notes", "open", "write both", "")])
     ctx.task_end("codex")

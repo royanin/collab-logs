@@ -11,10 +11,11 @@ tail -25 plan/LOG.md                 # what happened recently
 
 ## Conventions
 
-- **A row is one line, about 150 characters or less:** `| yyyy-mm-dd | \`area\` | what happened | pointer |`. Numbers and
+- **A row is one line, about 150 characters or less (the first four cells; `By` does not count):** `| yyyy-mm-dd | \`area\` | what happened | pointer | by |`. Numbers and
   reasoning go in a task doc under `plan/tasks/`; the pointer cell names it and carries `task:<slug>`.
 - **No paragraphs, no headed sections, no bold blocks in this file.** Format drift is the usual way a log dies: rows grow
   until nobody can scan them. Two queries must keep working: `grep '^| <date>'` returns a day's rows, `tail -25` about 25 rows.
+- **By** says who wrote the row: `agent/model · person` (`claude/claude-sonnet-5-5 · Ann Lee`), or `human · Ann Lee`. Do not type it: add rows with `python3 tools/log_row.py add --area AREA --text "..." --task SLUG`, which fills it in.
 - **Date** is when the work landed, not when it was written up. **Area** is a filter tag, not an authority.
 - A row's presence means *it happened*, not that it is still true. Open items belong in the queue, not here.
 - **Rotation:** when this file passes about 300 rows or 100 KB, move the oldest months verbatim to `LOG-<yyyy-mm>.md` and
@@ -29,5 +30,5 @@ Triggers are events that already force a stop, not spare-attention moments:
 
 ## Log
 
-| Date | Area | What happened | Pointer |
-|---|---|---|---|
+| Date | Area | What happened | Pointer | By |
+|---|---|---|---|---|
