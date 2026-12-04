@@ -116,6 +116,17 @@ class Command(unittest.TestCase):
         self.assertNotIn("bypassPermissions", cmd)
 
 
+    def test_the_codex_command_is_sandboxed_to_the_workspace_and_writes_its_last_message_to_a_file(self):
+        cmd = Lv.agent_command("do it", None, 0, agent="codex", cwd=Path("/x/demo"), last=Path("/x/last.txt"))
+        self.assertEqual(cmd[1:3], ["exec", "-s"])
+        for flag, val in (("-s", "workspace-write"), ("-C", "/x/demo"), ("-o", "/x/last.txt")):
+            self.assertEqual(cmd[cmd.index(flag) + 1], val)
+        self.assertEqual(cmd[-1], "do it")
+        self.assertNotIn("-m", cmd)
+        self.assertNotIn("danger-full-access", cmd)
+        self.assertEqual(Lv.agent_command("p", "gpt-x", 0, agent="codex")[-3:-1], ["-m", "gpt-x"])
+
+
 def tearDownModule():
     import shutil
     shutil.rmtree(TMP, ignore_errors=True)

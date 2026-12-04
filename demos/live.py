@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live mode: a real agent works through a demo's episodes (DESIGN 9.4, 4.1a). Nothing is scripted except the starting state and the steps a person would do.
 
-    python3 demos/live.py <a|c> --out DIR [--model haiku] [--max-usd 1.5] [--timeout 1200] [--only 1,2] [--agent-cmd "CMD"]
+    python3 demos/live.py <a|c> --out DIR [--agent claude|codex] [--model haiku] [--max-usd 1.5] [--timeout 1200] [--only 1,2] [--agent-cmd "CMD"]
     python3 demos/live.py --report DIR                 # print the report of a finished run again
 
 The starting state is built outside this repository (guard Z1), then each step of the demo's `LIVE["steps"]` runs in order: an `agent` step starts a fresh headless
@@ -11,6 +11,8 @@ uncommitted is committed afterwards and reported. The agent may run any shell co
 
 A live run is different every time: the result is a set of observations (did a task start, is there a LOG row for it, was the backup taken, was the plan's conflict
 noticed), not pass or fail. `make_tour.py` builds the tour page from the repo like for a scripted demo, and says that the work was done by an agent.
+`--agent codex` runs `codex exec -s workspace-write` instead (the model is the person's Codex default unless `--model` is given; no spend cap, only `--timeout`). Codex's sandbox does not let
+the agent write inside `.git`, so it cannot commit: the runner commits what it left, as the person would, and the report says so. That is a finding about Codex, not a fault of the run.
 `--agent-cmd` replaces `claude -p` (the prompt is appended as the last argument); the tests use a fake agent that way. Python 3.9+, standard library only."""
 from __future__ import annotations
 
@@ -63,9 +65,14 @@ class Run:
         return (self.out / rel).read_text()
 
 
-def agent_command(prompt: str, model: str, usd: float, agent_cmd: str = "") -> list:
+def agent_command(prompt: str, model: str, usd: float, agent_cmd: str = "", agent: str = "claude", cwd: Path | None = None, last: Path | None = None) -> list:
     if agent_cmd:
         return shlex.split(agent_cmd) + [prompt]
+    if agent == "codex":
+        exe = shutil.which("codex")
+        if not exe:
+            raise M.DemoError("`codex` is not on PATH; give --agent-cmd or install Codex")
+        return [exe, "exec", "-s", "workspace-write", "-C", str(cwd or "."), "-o", str(last or "last.txt")] + (["-m", model] if model else []) + [prompt]
     exe = shutil.which("claude")
     if not exe:
         raise M.DemoError("`claude` is not on PATH; give --agent-cmd or install Claude Code")
@@ -90,29 +97,44 @@ def leftover_kind(files: list, usage: str) -> str:
     return "usage ledger only" if all(f.startswith(usage) for f in files) else "files: " + ", ".join(f for f in files if not f.startswith(usage))[:200]
 
 
-def agent_step(run: Run, step: dict, n: int, model: str, usd: float, timeout: int, agent_cmd: str) -> dict:
+def agent_step(run: Run, step: dict, n: int, model: str, usd: float, timeout: int, agent_cmd: str, agent: str = "claude") -> dict:
     before = head(run)
     rec = {"id": step["id"], "title": step["title"], "kind": "agent", "prompt": step["prompt"]}
     outf, errf = run.runs / f"step-{n}.out.json", run.runs / f"step-{n}.err.txt"
+    lastf = run.runs / f"step-{n}.last.txt"
     t0 = time.time()
     env = {k: v for k, v in os.environ.items() if k not in ("COLLAB_ROOT", "COLLAB_NOW", "COLLAB_CLAUDE_HOME", "COLLAB_CODEX_HOME")}
     with outf.open("w") as fo, errf.open("w") as fe:
         try:
-            r = subprocess.run(agent_command(step["prompt"], model, usd, agent_cmd), cwd=run.out, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe, timeout=timeout)
+            r = subprocess.run(agent_command(step["prompt"], model, usd, agent_cmd, agent, run.out, lastf), cwd=run.out, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe, timeout=timeout)
             rec["exit"] = r.returncode
         except subprocess.TimeoutExpired:
             rec["exit"] = "timeout"
     rec["seconds"] = round(time.time() - t0)
-    try:
-        data = json.loads(outf.read_text() or "{}")
-    except ValueError:
-        data = {}
-    data = data if isinstance(data, dict) else {}
-    rec.update(cost_usd=data.get("total_cost_usd"), turns=data.get("num_turns"), session=data.get("session_id"), final=str(data.get("result", ""))[:4000])
+    if agent == "codex" and not agent_cmd:
+        rec.update(cost_usd=None, turns=None, session=None, final=(lastf.read_text() if lastf.exists() else "")[:4000])
+    else:
+        try:
+            data = json.loads(outf.read_text() or "{}")
+        except ValueError:
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        rec.update(cost_usd=data.get("total_cost_usd"), turns=data.get("num_turns"), session=data.get("session_id"), final=str(data.get("result", ""))[:4000])
     files = [l[3:].strip().strip('"') for l in run.git("status", "--porcelain").stdout.splitlines()]
     kind = leftover_kind(files, usage_dir(run.out))
-    left = run.commit(f"Left uncommitted after step {step['id']} ({step['title']}): {kind}; committed by the runner") if files else False
+    left = False
+    if files:
+        msg = f"Left uncommitted after step {step['id']} ({step['title']}): {kind}; committed by the runner"
+        try:
+            left = run.commit(msg)
+        except M.DemoError as e:                     # the person's commit hooks refused it: record that, then commit without them so the run can go on
+            rec["hook_refused"] = str(e).strip().splitlines()[-1][:200] if str(e).strip() else "refused"
+            run.git("add", "-A")
+            run.git("commit", "-q", "--no-verify", "-m", msg + " (a commit hook refused it)")
+            left = True
     rec["leftover"] = kind if left and not step.get("uncommitted_ok") else ("" if not left else "expected")
+    if agent == "codex" and left and kind != "usage ledger only":
+        rec["leftover"] = "sandbox: the agent could not commit; the runner did"
     rec["commits"] = [h for h in run.git("rev-list", "--reverse", "--abbrev-commit", "--abbrev=12", f"{before}..HEAD").stdout.split()]
     return rec
 
@@ -146,7 +168,7 @@ def start(name: str, out: Path, kit: Path | None = None) -> tuple:
     return mod, live, run
 
 
-def execute(name: str, out: Path, model: str = "haiku", usd: float = 1.5, timeout: int = 1200, only=None, agent_cmd: str = "", kit: Path | None = None) -> dict:
+def execute(name: str, out: Path, model: str | None = "haiku", usd: float = 1.5, timeout: int = 1200, only=None, agent_cmd: str = "", kit: Path | None = None, agent: str = "claude") -> dict:
     mod, live, run = start(name, out, kit)
     steps, results = live["steps"], []
     for i, st in enumerate(steps, 1):
@@ -154,7 +176,7 @@ def execute(name: str, out: Path, model: str = "haiku", usd: float = 1.5, timeou
             continue
         print(f"step {st['id']}: {st['title']} ({st['kind']})", flush=True)
         try:
-            rec = agent_step(run, st, i, model, usd, timeout, agent_cmd) if st["kind"] == "agent" else person_step(run, st)
+            rec = agent_step(run, st, i, model, usd, timeout, agent_cmd, agent) if st["kind"] == "agent" else person_step(run, st)
         except (M.DemoError, RuntimeError) as e:
             rec = {"id": st["id"], "title": st["title"], "kind": st["kind"], "prompt": st.get("story", st.get("prompt", "")), "exit": f"failed: {str(e)[:300]}", "commits": []}
         results.append(rec)
@@ -162,12 +184,12 @@ def execute(name: str, out: Path, model: str = "haiku", usd: float = 1.5, timeou
         if rec.get("exit") not in (None, 0):
             break                                                   # an agent that failed or timed out: stop, the report says where
     notes = live["observe"](run, results) if live.get("observe") else []
-    summary = {"demo": name, "model": model, "max_usd_per_step": usd, "steps": results, "observations": notes}
+    summary = {"demo": name, "agent": agent, "model": model or "the Codex default", "max_usd_per_step": usd, "steps": results, "observations": notes}
     (run.runs / "run.json").write_text(json.dumps(summary, indent=2) + "\n")
     (run.runs / "REPORT.md").write_text(report_md(summary))
     mf = json.loads((run.out / M.MANIFEST).read_text())
     mf.update(mode="live", ledger="real: recorded by the kit's hooks from the agent's own transcripts",
-              live={"agent": "claude" if not agent_cmd else "fake", "model": model, "max_usd_per_step": usd},
+              live={"agent": agent if not agent_cmd else "fake", "model": model or "the Codex default", "max_usd_per_step": usd},
               episodes=[{"id": r["id"], "title": r["title"], "story": ("Prompt given to the agent: " + r["prompt"]) if r["kind"] == "agent" else r["prompt"], "commits": r["commits"]} for r in results],
               episodes_replayed=len(results), episodes_total=len(steps))
     (run.out / M.MANIFEST).write_text(json.dumps(mf, indent=2, sort_keys=True) + "\n")
@@ -176,7 +198,7 @@ def execute(name: str, out: Path, model: str = "haiku", usd: float = 1.5, timeou
 
 
 def report_md(s: dict) -> str:
-    out = [f"# Live run of demo `{s['demo']}` (model `{s['model']}`, up to ${s['max_usd_per_step']} per agent step)", "",
+    out = [f"# Live run of demo `{s['demo']}` (agent `{s.get('agent', 'claude')}`, model `{s['model']}`" + (f", up to ${s['max_usd_per_step']} per agent step)" if s.get("agent", "claude") == "claude" else ")"), "",
            "| Step | Who | Exit | Seconds | Turns | Cost USD | Commits | Left uncommitted |", "|---|---|---|---|---|---|---|---|"]
     for r in s["steps"]:
         out.append(f"| {r['id']}. {r['title']} | {r['kind']} | {r.get('exit', '-')} | {r.get('seconds', '-')} | {r.get('turns') or '-'} | {r.get('cost_usd') if r.get('cost_usd') is not None else '-'} | {len(r['commits'])} | {r.get('leftover') or 'no'} |")
@@ -191,7 +213,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("demo", nargs="?")
     ap.add_argument("--out")
-    ap.add_argument("--model", default="haiku")
+    ap.add_argument("--agent", default="claude", choices=["claude", "codex"])
+    ap.add_argument("--model", default=None, help="default: haiku for claude, the Codex config default for codex")
     ap.add_argument("--max-usd", type=float, default=1.5)
     ap.add_argument("--timeout", type=int, default=1200)
     ap.add_argument("--only", default="")
@@ -206,7 +229,8 @@ def main(argv=None) -> int:
         if not a.demo or not a.out:
             ap.error("give a demo and --out DIR, or --report DIR")
         only = {int(x) for x in a.only.split(",") if x}
-        s = execute(a.demo, Path(a.out), a.model, a.max_usd, a.timeout, only, a.agent_cmd, Path(a.kit) if a.kit else None)
+        model = a.model if a.model or a.agent == "codex" else "haiku"
+        s = execute(a.demo, Path(a.out), model, a.max_usd, a.timeout, only, a.agent_cmd, Path(a.kit) if a.kit else None, a.agent)
     except (M.DemoError, OSError) as e:
         print(f"live: {e}", file=sys.stderr)
         return 2

@@ -3,6 +3,8 @@
 
     python3 tools/task.py start <slug> [--agent any|claude|codex] [--no-doc]   # work on <slug> from now on
     python3 tools/task.py end   [--agent ...]                                  # back to 'unassigned'
+    (`--agent` is the SCOPE: whose API calls the event covers, `any` by default. Who issued it is detected (tools/who.py) and written as by_agent / by_model;
+     if detection fails, say who you are with `--by-agent claude|codex|human --model <your model id>`; it is never left to `any`.)
     python3 tools/task.py status
     python3 tools/task.py split-journal                # one-time: move the old shared tasks.jsonl into per-person tasks_<user>.jsonl
     python3 tools/task.py private [--agent ...]       # private window: from now on usage is not recorded at all (DESIGN 7)
@@ -24,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import usage_common as C  # noqa: E402
+import who as W  # noqa: E402
 
 
 def task_doc_path(slug: str, today: str) -> Path:
@@ -31,7 +34,7 @@ def task_doc_path(slug: str, today: str) -> Path:
     return C.ROOT / C.CFG["records"]["tasks"] / f"{name}.md"
 
 
-def create_task_doc(slug: str, user: str, agent: str, today: str) -> str:
+def create_task_doc(slug: str, user: str, agent: str, today: str, by: str = "") -> str:
     """Returns a one-line note for the user; never raises (a missing template must not block declaring a task)."""
     path = task_doc_path(slug, today)
     if path.exists():
@@ -40,7 +43,7 @@ def create_task_doc(slug: str, user: str, agent: str, today: str) -> str:
     if not tpl.exists():
         return f"no task doc created (template {tpl.relative_to(C.ROOT)} not found)"
     text = tpl.read_text()
-    for k, v in {"task": slug, "date": today, "user": user, "agent": agent}.items():
+    for k, v in {"task": slug, "date": today, "user": user, "agent": agent, "by": by or W.UNKNOWN}.items():
         text = text.replace("{{" + k + "}}", v)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -90,6 +93,9 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start"); s.add_argument("slug"); s.add_argument("--agent", default="any"); s.add_argument("--no-doc", action="store_true")
     e = sub.add_parser("end"); e.add_argument("--agent", default="any")
+    for sp in (s, e):
+        sp.add_argument("--by-agent", default="", help="who you are (claude, codex, human), only when detection fails; --agent is the scope of the event")
+        sp.add_argument("--model", default="", help="your model id, only when detection fails")
     sub.add_parser("status")
     sub.add_parser("split-journal")
     pv = sub.add_parser("private"); pv.add_argument("--agent", default="any")
@@ -123,14 +129,15 @@ def main(argv=None) -> int:
     if a.cmd == "start" and not C.SLUG.match(a.slug):
         ap.error("slug must match [a-z0-9][a-z0-9._-]*  (e.g. 2026-01-15-add-monthly-aggregate)")
     now = C.now()
+    w = W.detect(a.by_agent, a.model, user=me)                # who issued this event: `agent` below is the scope (which agents' calls it covers), not the author
     row = {"ts": C.iso(now), "event": a.cmd, "task": a.slug if a.cmd == "start" else C.UNASSIGNED,
-           "agent": a.agent, "git_user": me, "os_user": C.os_user()}
+           "agent": a.agent, "git_user": me, "os_user": C.os_user(), "by_agent": w["agent"], "by_model": w["model"], "by_how": w["how"]}
     C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
     with open(C.tasks_file(me), "a") as f:
         f.write(json.dumps(row) + "\n")
-    print(f"{a.cmd}: {row['task']} (agent={a.agent}, user={me})")
+    print(f"{a.cmd}: {row['task']} (scope={a.agent}, by {W.text(w)})" + ("  [who could not be detected: pass --by-agent and --model]" if w["agent"] == W.UNKNOWN else ""))
     if a.cmd == "start" and not a.no_doc:
-        print(create_task_doc(a.slug, me, a.agent, now.astimezone().strftime("%Y-%m-%d")))
+        print(create_task_doc(a.slug, me, a.agent, now.astimezone().strftime("%Y-%m-%d"), W.text(w)))
     return 0
 
 

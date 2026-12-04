@@ -2,6 +2,7 @@
 task: {{task}}
 status: planned          # planned | in-progress | done | abandoned | superseded
 owner: {{user}}          # people and agents who touched it are derived from the usage ledger, not typed here
+started_by: {{by}}       # who started it (agent/model · person), written by task.py; everyone who worked on it is in the usage ledger
 queue:                   # queue row id(s) this task serves, e.g. D3
 opened: {{date}}
 ---

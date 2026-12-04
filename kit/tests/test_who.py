@@ -1,0 +1,110 @@
+"""Who is working: agent, model, person (tools/who.py)."""
+import contextlib
+import io
+import json
+import sys
+import unittest
+import unittest.mock
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from test_collab import Project, _claude, _w  # noqa: E402
+import task as T  # noqa: E402
+import usage_common as C  # noqa: E402
+import usage_ledger as L  # noqa: E402
+import who as W  # noqa: E402
+
+
+class AgentOf(unittest.TestCase):
+    def test_the_nearest_agent_process_wins_over_the_variables(self):
+        both = {"CLAUDECODE": "1", "CODEX_THREAD_ID": "t"}
+        self.assertEqual(W.agent_of(both, ["zsh", "codex", "zsh", "claude"]), ("codex", "process"))
+        self.assertEqual(W.agent_of(both, ["zsh", "node", "claude", "codex"])[0], "claude")
+
+    def test_variables_decide_when_no_process_is_readable_and_only_one_family_is_set(self):
+        self.assertEqual(W.agent_of({"CODEX_THREAD_ID": "t"}, []), ("codex", "environment"))
+        self.assertEqual(W.agent_of({"CLAUDECODE": "1"}, []), ("claude", "environment"))
+
+    def test_both_families_without_a_process_and_nothing_at_all_are_unknown_not_a_guess(self):
+        self.assertEqual(W.agent_of({"CLAUDECODE": "1", "CODEX_CI": "1"}, [])[0], "unknown")
+        self.assertEqual(W.agent_of({}, ["zsh"])[0], "unknown")
+
+
+class Detect(Project):
+    def test_a_persons_statement_comes_first_and_a_declared_agent_next(self):
+        w = W.detect(env={"COLLAB_WHO": "codex/gpt-x", "CLAUDECODE": "1"}, procs=["claude"], user="Ann")
+        self.assertEqual((w["agent"], w["model"], w["how"]), ("codex", "gpt-x", "COLLAB_WHO"))
+        w = W.detect("claude", "claude-y", env={}, procs=[], user="Ann")
+        self.assertEqual((W.text(w), w["how"]), ("claude/claude-y · Ann", "declared"))
+
+    def test_nothing_found_is_unknown_and_says_so_in_the_cell(self):
+        w = W.detect(env={}, procs=[], user="Ann")
+        self.assertEqual(W.text(w), "unknown · Ann")
+        self.assertEqual(W.text(W.detect("human", env={}, procs=[], user="Ann")), "human · Ann")
+
+    def test_the_model_comes_from_the_sessions_transcript(self):
+        proj = self.d / "claude-home" / "p"
+        proj.mkdir(parents=True)
+        L.CLAUDE_HOME = proj.parent
+        _w(proj / "SID1.jsonl", [_claude("2026-10-28T10:00:00.000Z", "r1", 5, effort="high")])
+        w = W.detect(env={"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "SID1"}, procs=["claude"], user="Ann")
+        self.assertEqual((w["model"], w["effort"], W.text(w)), ("claude-x", "high", "claude/claude-x · Ann"))
+
+    def test_a_codex_session_with_no_call_yet_still_gives_its_model_from_the_turn_record(self):
+        home = self.d / "codex-home" / "2026" / "10" / "28"
+        home.mkdir(parents=True)
+        L.CODEX_HOME = self.d / "codex-home"
+        _w(home / "rollout-2026-10-28T10-00-00-TID9.jsonl",
+           [{"timestamp": "2026-10-28T10:00:00.000Z", "type": "session_meta", "payload": {"id": "TID9", "cwd": "/x"}},
+            {"timestamp": "2026-10-28T10:00:00.000Z", "type": "turn_context", "payload": {"model": "gpt-x", "effort": "low"}}])
+        w = W.detect(env={"CODEX_THREAD_ID": "TID9"}, procs=[], user="Ann")
+        self.assertEqual((w["agent"], w["model"], w["effort"]), ("codex", "gpt-x", "low"))
+
+    def test_with_both_families_set_the_transcript_written_last_decides(self):
+        import os
+        cl = self.d / "ch" / "p"
+        cl.mkdir(parents=True)
+        cx = self.d / "xh"
+        cx.mkdir()
+        L.CLAUDE_HOME, L.CODEX_HOME = cl.parent, cx
+        _w(cl / "CS.jsonl", [_claude("2026-10-28T10:00:00.000Z", "r1", 5)])
+        _w(cx / "rollout-1-XS.jsonl", [{"timestamp": "2026-10-28T10:00:00.000Z", "type": "session_meta", "payload": {"id": "XS", "cwd": "/x"}}])
+        os.utime(cl / "CS.jsonl", (1000, 1000))
+        os.utime(cx / "rollout-1-XS.jsonl", (2000, 2000))
+        env = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "CS", "CODEX_THREAD_ID": "XS"}
+        self.assertEqual(W.detect(env=env, procs=[], user="A")["agent"], "codex")
+        os.utime(cl / "CS.jsonl", (3000, 3000))
+        self.assertEqual(W.detect(env=env, procs=[], user="A")["agent"], "claude")
+        self.assertEqual(W.detect(env={"CLAUDECODE": "1", "CODEX_CI": "1"}, procs=[], user="A")["agent"], "unknown", "no transcript found: no guess")
+
+
+class Journal(Project):
+    def _start(self, *args, env=None):
+        with unittest.mock.patch.dict("os.environ", env or {}, clear=False), unittest.mock.patch.object(W, "ancestry", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as out:
+            T.main(["start", "2026-01-02-x", *args])
+        return json.loads(C.tasks_file(C.git_user()).read_text().splitlines()[-1]), out.getvalue()
+
+    def test_an_event_records_who_issued_it_and_keeps_the_scope_as_it_was(self):
+        row, out = self._start("--by-agent", "codex", "--model", "gpt-x")
+        self.assertEqual((row["agent"], row["by_agent"], row["by_model"], row["by_how"]), ("any", "codex", "gpt-x", "declared"))
+        self.assertIn("by codex/gpt-x", out)
+
+    def test_when_nobody_can_say_the_event_says_unknown_and_the_output_asks_for_a_declaration(self):
+        for v in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_CI", "COLLAB_WHO"):
+            self.addCleanup(lambda v=v, old=__import__("os").environ.pop(v, None): old and __import__("os").environ.__setitem__(v, old))
+        row, out = self._start()
+        self.assertEqual((row["agent"], row["by_agent"], row["by_model"]), ("any", "unknown", "unknown"))
+        self.assertIn("--by-agent", out)
+
+    def test_the_task_doc_says_who_started_it(self):
+        tpl = self.root / C.CFG["tasks"]["template"]
+        tpl.parent.mkdir(parents=True, exist_ok=True)
+        tpl.write_text((Path(__file__).resolve().parents[1] / "templates" / "task_doc.md.tmpl").read_text())
+        self._start("--by-agent", "claude", "--model", "claude-x")
+        doc = next((self.root / C.CFG["records"]["tasks"]).glob("*.md")).read_text()
+        self.assertIn(f"started_by: claude/claude-x · {C.git_user()}", doc)
+
+
+if __name__ == "__main__":
+    unittest.main()
