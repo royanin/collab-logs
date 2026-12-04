@@ -163,7 +163,7 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes.
 `make_demo`; Z6 needs both a `--kit` build and the demos. A `COLLAB_NOW` setting fixes the clock so a scripted history can be reproduced exactly.
 
 **Built 2026-12-02 (scripted mode):** `demos/make_demo.py` with Z1 (refuses an output path inside the repo), `--kit`, `--at-episode`, `--force` only on a directory with a manifest, and `check_demo`;
-recipes A and B; Z7 as a test (generate twice, identical commit ids and trees). `demos/z6_extractability.py` is Z6. The ledger in a scripted demo is synthetic and says so. Not built: live mode, episode
+recipes A and B; Z7 as a test (generate twice, identical commit ids and trees). `demos/z6_extractability.py` is Z6. The ledger in a scripted demo is synthetic and says so. *Built 2026-12-03:* live mode (`demos/live.py`, demos A and C): a real headless `claude -p` per agent step, person steps for what the owner would do, a report of observations rather than pass or fail, tours that say who did the work (scripted tours say that no agent ran). Not built: Codex in live mode, episode
 prompt files, episodes 5 to 8 of 9.5, `--kit <url@ref>`.
 
 **Build order (each step leaves the repo consistent):**

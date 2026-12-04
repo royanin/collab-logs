@@ -237,6 +237,8 @@ def check(out: Path) -> list:
     if not mf.is_file():
         return [f"{MANIFEST} missing: not a generated demo"]
     m = json.loads(mf.read_text())
+    if m.get("mode") == "live":
+        return ["this is a live run, whose result is a set of observations, not invariants: python3 demos/live.py --report " + str(out)]
     mod, rdir = load_recipe(m["recipe"])
     if m["recipe_hash"] != recipe_hash(rdir):
         bad.append("the recipe changed since this demo was generated (recipe hash differs)")

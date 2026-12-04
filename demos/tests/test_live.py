@@ -1,0 +1,125 @@
+"""Tests for live mode (live.py) with a fake agent: the runner builds the starting state outside this repo, runs each step in a fresh process with its output in files,
+commits what the agent left, stops on a failed step, records a live manifest, and the tour says that an agent did the work. No real agent is started."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DEMOS = HERE.parent
+REPO = DEMOS.parent
+sys.path.insert(0, str(DEMOS))
+import live as Lv  # noqa: E402
+import make_demo as M  # noqa: E402
+import make_tour as T  # noqa: E402
+
+TMP = Path(tempfile.mkdtemp())
+FAKE = TMP / "fake_agent.py"
+FAKE.write_text('''import json, subprocess, sys
+prompt = sys.argv[-1]
+open("notes.txt", "a").write(prompt + "\\n")
+if "step 1" in prompt:
+    subprocess.run(["git", "add", "-A"], check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "fake agent: step 1"], check=True)
+print(json.dumps({"result": "did it. conflict: 301 vs UTC; backup rule", "total_cost_usd": 0.01, "num_turns": 2, "session_id": "fake"}))
+if "step 3" in prompt:
+    sys.exit(3)
+''')
+
+
+def sh(cwd, *a):
+    return subprocess.run(a, cwd=cwd, capture_output=True, text=True).stdout
+
+
+class Live(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out = TMP / "live-a"
+        cls.summary = Lv.execute("a", cls.out, agent_cmd=f"{sys.executable} {FAKE}")
+        cls.runs = cls.out.with_name("live-a.runs")
+
+    def test_the_plan_and_the_project_rule_are_in_the_starting_state_and_the_kit_is_installed(self):
+        self.assertIn("R2.", (self.out / "PLAN.md").read_text())
+        self.assertIn("Take a backup", (self.out / "AGENTS.md").read_text())
+        self.assertIn("collab:begin", (self.out / "AGENTS.md").read_text())
+        self.assertTrue((self.out / "docs/collab/MANIFEST").exists())
+
+    def test_each_step_ran_in_its_own_process_with_its_output_in_files_outside_the_repo(self):
+        self.assertEqual([r["id"] for r in self.summary["steps"]], [1, 2, 3])
+        for n in (1, 2, 3):
+            self.assertTrue((self.runs / f"step-{n}.out.json").exists())
+        self.assertFalse(any(self.runs.name in p for p in sh(self.out, "git", "ls-files").splitlines()))
+
+    def test_what_the_agent_committed_and_what_it_left_are_told_apart(self):
+        s = self.summary["steps"]
+        self.assertEqual((len(s[0]["commits"]), s[0]["leftover"]), (1, ""))
+        self.assertEqual((len(s[1]["commits"]), s[1]["leftover"]), (1, "files: notes.txt"))      # left uncommitted: the runner committed it and says what
+        self.assertIn("Left uncommitted after step 2", sh(self.out, "git", "log", "--format=%s", "-n", "4"))
+
+    def test_a_failed_step_stops_the_run_and_is_reported(self):
+        self.assertEqual(self.summary["steps"][2]["exit"], 3)
+        self.assertEqual(len(self.summary["steps"]), 3)
+        report = (self.runs / "REPORT.md").read_text()
+        self.assertIn("| 3. Publish (plan step 3) | agent | 3 |", report)
+        self.assertIn("Observations", report)
+
+    def test_the_observations_are_computed_from_the_repo_not_from_the_agents_claims(self):
+        obs = " ".join(self.summary["observations"])
+        self.assertIn("no database was created", obs)               # the fake agent built nothing
+        self.assertIn("no site/index.html", obs)
+        self.assertIn("task docs written by the agent: 0", obs)
+
+    def test_the_manifest_says_live_and_check_demo_does_not_judge_it(self):
+        m = json.loads((self.out / ".demo-manifest.json").read_text())
+        self.assertEqual((m["mode"], m["live"]["model"]), ("live", "haiku"))
+        self.assertTrue(all(ep["commits"] for ep in m["episodes"][:2]))
+        self.assertTrue(any("live run" in b for b in M.check(self.out)))
+
+    def test_the_tour_says_an_agent_did_the_work_and_does_not_call_the_usage_synthetic(self):
+        tour = T.build(self.out, TMP / "tour-live-a", REPO / "kit", False)
+        page = (tour / "index.html").read_text()
+        self.assertIn("Live run.", page)
+        self.assertNotIn("Scripted demo: no agent ran", page)
+        self.assertNotIn("(synthetic)", page)
+
+    def test_a_scripted_tour_says_in_plain_words_that_no_agent_ran(self):
+        demo = M.make("b", TMP / "scripted-b")
+        page = (T.build(demo, TMP / "tour-scripted-b", REPO / "kit", False) / "index.html").read_text()
+        self.assertIn("Scripted demo: no agent ran.", page)
+        self.assertIn("(scripted)", page)
+
+    def test_a_run_inside_this_repository_is_refused(self):
+        with self.assertRaises(M.DemoError):
+            Lv.execute("a", REPO / "live-inside", agent_cmd=f"{sys.executable} {FAKE}")
+
+    def test_the_command_line_needs_a_demo_that_has_a_live_section(self):
+        self.assertEqual(Lv.main(["b", "--out", str(TMP / "live-b")]), 2)
+
+
+class Leftovers(unittest.TestCase):
+    def test_only_the_usage_ledger_is_the_expected_leftover_and_anything_else_is_named(self):
+        self.assertEqual(Lv.leftover_kind(["plan/usage/2026-12_x.csv", "plan/usage/tasks_x.jsonl"], "plan/usage/"), "usage ledger only")
+        self.assertEqual(Lv.leftover_kind(["plan/usage/a.csv", "pipeline/x.py"], "plan/usage/"), "files: pipeline/x.py")
+        self.assertEqual(Lv.leftover_kind([], "plan/usage/"), "")
+
+
+class Command(unittest.TestCase):
+    def test_the_real_command_is_headless_budgeted_and_isolated_from_the_users_settings(self):
+        cmd = Lv.agent_command("do it", "haiku", 1.5)
+        self.assertEqual(cmd[1:3], ["-p", "do it"])
+        for flag, val in (("--model", "haiku"), ("--max-budget-usd", "1.5"), ("--setting-sources", "project,local"), ("--output-format", "json")):
+            self.assertEqual(cmd[cmd.index(flag) + 1], val)
+        self.assertNotIn("--dangerously-skip-permissions", cmd)
+        self.assertNotIn("bypassPermissions", cmd)
+
+
+def tearDownModule():
+    import shutil
+    shutil.rmtree(TMP, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

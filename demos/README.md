@@ -13,7 +13,15 @@ handoff, no production write).
     python3 demos/make_tour.py DEMO_DIR --out TOUR_DIR [--screenshots]   # a click-through page: the project and its records, step by step
 
 This is the **scripted** mode: no agent runs; the history is replayed with a fixed clock and identity (the same inputs give an identical repo, guardrail Z7), the
-kit is installed with `adopt.py init`, and the usage ledger is **synthetic** (session ids start with `demo-`; the manifest says so). The live mode (real agents driven by episode prompts, to check that the kit works with them; not meant for people to watch) is not built.
+kit is installed with `adopt.py init`, and the usage ledger is **synthetic** (session ids start with `demo-`; the manifest says so). A scripted demo shows the **shape** of the records; no agent ran, and its tour says so. For what a real agent does with the kit there is **live mode**:
+
+    python3 demos/live.py a --out ~/collab-demos/live-a --model haiku --max-usd 1.5     # greenfield: a plan with two planted conflicts, no history
+    python3 demos/live.py c --out ~/collab-demos/live-c --model haiku --max-usd 1.5     # a project with history and its own LOG: install, harvest, backfill, then plan steps
+    python3 demos/live.py --report ~/collab-demos/live-a                                 # the report again (also in <out>.runs/REPORT.md)
+
+The starting state is built outside this repo, the kit is installed as a person would (steps marked *person*), and each *agent* step starts a fresh headless `claude -p` in the demo repo with a short prompt that never names the kit.
+Its output goes to files in `<out>.runs/`. The agent may run any shell command in that folder, so use a disposable repo and a spend cap. The result is a report of **observations** (task started? LOG row? backup? was the plan's conflict noticed?),
+not pass or fail; a run differs every time. `make_tour.py` builds a tour from the finished repo and says that an agent did the work. Claude only for now; `--agent-cmd` swaps in another command (the tests use a fake agent).
 
 A recipe is inputs only: `recipe.py` (the episodes, with the project's code embedded), a seeded data generator where there is data, and `expected/answers.json`
 (the answer key). Generated demo repos live **outside** this repository, because the ledger counts sessions by launch directory; this folder must never hold the

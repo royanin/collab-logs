@@ -45,7 +45,7 @@ cloning an adopted repo). Stop at every **GATE** and wait for the person. Text y
      of `consent.py` (or edits it and runs `backfill.py accept`), which checks the rows and merges them by date.
    - **Queue:** show the proposed rows in the kit's queue shape (`ID | Item | Status | Next | Where`) and, once the person agrees, append them to the kit's queue file, with `harvested:<file>#L<line>` in `Where`.
    - **Task docs:** do not copy or rewrite them. Add one pointer line per legacy doc to a single index doc in the kit's task folder (`<today>_harvested_docs.md`: title, path, one-line gist).
-   When done, add the key to `[legacy] harvested = ["log", ...]` in `collab.toml`. The legacy files stay where they are, unchanged.
+   Once the person has accepted the rows, add the key to `[legacy] harvested = ["log", ...]` in `collab.toml` (if you are asked to continue after the review; until then `doctor` lists the file as not harvested). The legacy files stay where they are, unchanged.
 6. **GATE: review.** The person accepts, edits or rejects each draft row, then asks you to commit. Never push without a go-ahead.
 7. Set the adoption status to `done` in the kit block; keep warn-only (`log.enforce = false`) for an agreed period.
 8. Keep a findings table throughout (see the task doc template for the model). The person should launch the agent inside the target repo, so

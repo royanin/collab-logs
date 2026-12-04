@@ -61,3 +61,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-03 | `kit` | K1 --skip-logged-days and F15 origin row built; all 22 rehearsal findings closed out | task:2026-12-02-build-backlog |
 | 2026-12-03 | `demo-a` | Tour page for demos, retrofit demo C, SCREENCAST script; three kit bugs found by C fixed | task:2026-12-02-build-backlog |
 | 2026-12-03 | `kit` | Taken names: own LOG, queue, tasks untouched; kit uses `_kit_<n>`; harvest step | task:2026-12-02-build-backlog |
+| 2026-12-03 | `demo-a` | Live mode (demos/live.py): Haiku ran demos A and C twice; tours say who did it | task:2026-12-02-build-backlog |

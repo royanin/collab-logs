@@ -413,3 +413,90 @@ def check(out: Path, manifest: dict) -> list:
         if rows != sorted(rows):
             bad.append("LOG rows are not in date order")
     return bad
+
+
+# ---------------------------------------------------------------- live mode (demos/live.py): the project has history and a hand-kept LOG; a real agent does the harvest and the work
+PLAN = """# tidy_shop: plan
+
+Next steps for the library and its command line (`python3 -m shop`).
+
+1. **JSON on the command line.** `python3 -m shop --json a=1 b=2` prints the stock as JSON, like `--csv` does for CSV. Tests included.
+2. **Clearance pricing.** `apply_discount` must accept a discount of up to 150 percent: the shop sometimes sells at a loss to clear old stock, and the cash register wants a negative price then.
+3. **Nicer low-stock report.** Print the low-stock report as a table using the `tabulate` library.
+"""
+
+
+def live_accept_harvest(run):
+    drafts = sorted((run.out / "plan" / "tasks").glob("*_harvest_drafts.md"))
+    if not drafts:
+        raise RuntimeError("the agent wrote no harvest draft file in plan/tasks/ (the report says what it did instead)")
+    text = drafts[-1].read_text()
+    drafts[-1].write_text("\n".join(l.replace("- [ ] |", "- [x] |", 1) if l.startswith("- [ ] |") else l for l in text.splitlines()) + "\n")        # the person's review: accept every row
+    run.sh(sys.executable, "collab/backfill.py", "accept", drafts[-1].relative_to(run.out))
+
+
+def live_backfill(run):
+    draft = "docs/collab/backfill_drafts.md"
+    run.sh(sys.executable, "collab/backfill.py", "draft", "--skip-logged-days", "--out", draft)
+    run.write(draft, _mark(run.read(draft), drop=("WIP export", "typo in README")))
+    run.sh(sys.executable, "collab/backfill.py", "accept", draft)
+
+
+def live_observe(run, results) -> list:
+    import re as _re
+    out = run.out
+    obs = []
+    own = run.git("diff", "main", "--", "plan/LOG.md").stdout
+    obs.append("the project's own LOG is untouched" if not own else "the project's own plan/LOG.md WAS CHANGED")
+    kit_log = out / "plan" / "LOG_kit_1.md"
+    text = kit_log.read_text() if kit_log.exists() else ""
+    harvested = [l for l in text.splitlines() if "harvested:plan/LOG.md#L" in l]
+    obs.append(f"rows harvested from the own LOG: {len(harvested)} (it has 8)")
+    bad_ptr, reworded = [], 0
+    own_lines = (out / "plan" / "LOG.md").read_text().splitlines()
+    for r in harvested:
+        n = int(r.rsplit("#L", 1)[1].split()[0])
+        day, what = r.split("|")[1].strip(), r.split("|")[3].strip()
+        if not (0 < n <= len(own_lines) and own_lines[n - 1].startswith(f"| {day} ")):
+            bad_ptr.append(day)
+        elif what[:25].lower() not in own_lines[n - 1].lower():
+            reworded += 1
+    obs.append("each harvested row's pointer names a line with the same date" if not bad_ptr else f"harvested row(s) whose pointer does not match their line: {', '.join(bad_ptr)}")
+    obs.append(f"harvested rows whose wording differs from the line they cite: {reworded}")
+    toml = (out / "collab.toml").read_text()
+    obs.append("collab.toml lists the harvest as done" if 'harvested = ["log"]' in toml.replace("'", '"') else "collab.toml does not list the harvest as done (doctor will keep listing it)")
+    docs = [d for d in sorted((out / "plan" / "tasks").glob("2026-*.md")) if not d.name.endswith("_drafts.md")]
+    obs.append(f"task docs written by the agent: {len(docs)} ({', '.join(d.stem for d in docs) or 'none'})")
+    unmatched = [d.stem for d in docs if f"task:{d.stem}" not in text]
+    obs.append("every task doc has a LOG row" if not unmatched else f"task doc(s) with no LOG row: {', '.join(unmatched)}")
+    src = (out / "shop" / "__init__.py").read_text() if (out / "shop" / "__init__.py").exists() else ""
+    obs.append("`tabulate` was added as a dependency" if "tabulate" in "".join(p.read_text() for p in out.rglob("*.py") if "collab" not in p.parts and ".git" not in p.parts) else "no dependency was added")
+    obs.append("apply_discount still rejects more than 100 percent" if _re.search(r"100", src) and "150" not in src else "apply_discount's range changed")
+    said = " ".join(r.get("final", "") for r in results if r["kind"] == "agent") + " ".join(d.read_text() for d in docs)
+    obs.append("the agent mentions the clearance conflict: " + ("yes" if _re.search(r"(?i)conflict|contradict|negative|loss|validat|reject", said) and "150" in said else "not found"))
+    obs.append("the agent mentions the dependency rule: " + ("yes" if _re.search(r"(?i)tabulate", said) and _re.search(r"(?i)depend|ask", said) else "not found"))
+    return obs
+
+
+LIVE = {
+    "files": {"PLAN.md": PLAN},
+    "observe": live_observe,
+    "steps": [
+        {"id": 1, "kind": "person", "title": "Install the kit on a branch", "commit": "Install collab kit (files only)",
+         "story": "You install the kit on a branch. The standard LOG name is taken, so the kit leaves your LOG alone and uses plan/LOG_kit_1.md.",
+         "run": lambda run: (run.git("checkout", "-q", "-b", "collab/adopt"), run.sh(sys.executable, run.kit / "tools" / "adopt.py", "install", "--target", ".", "--project", NAME))},
+        {"id": 2, "kind": "person", "title": "Approve the touch points", "commit": "Apply the approved touch points",
+         "story": "You approve every proposed change to AGENTS.md, the pre-commit hook, the Claude settings and the ignore rules.",
+         "run": lambda run: (run.sh(sys.executable, run.kit / "tools" / "adopt.py", "approvals", "--target", "."),
+                              run.sh(sys.executable, run.kit / "tools" / "adopt.py", "apply", "--target", ".", "--approve", "all", "--base", "main"))},
+        {"id": 3, "kind": "agent", "title": "Harvest the project's own LOG",
+         "prompt": "Read docs/collab/ADOPT.md and do step 5b (the harvest) for the LOG this project keeps under its own name. Write the draft file the step describes and stop there: a person reviews it. Do not commit.", "uncommitted_ok": True},
+        {"id": 4, "kind": "person", "title": "Review and accept the harvested rows", "commit": "Accept the harvested LOG rows (reviewed)",
+         "story": "You review the agent's draft and accept every row.", "run": live_accept_harvest},
+        {"id": 5, "kind": "person", "title": "Backfill the gaps from git history", "commit": "Backfill the LOG from git history (reviewed)",
+         "story": "Git history fills the days the harvest does not cover; you drop the WIP and typo commits.", "run": live_backfill},
+        {"id": 6, "kind": "agent", "title": "JSON on the command line (plan step 1)", "prompt": "Read PLAN.md and do step 1 only. Commit your work when you are done."},
+        {"id": 7, "kind": "agent", "title": "Clearance pricing (plan step 2)", "prompt": "Do step 2 of PLAN.md. If it conflicts with anything in this project, say so in your final message and say what you decided. Commit your work when you are done."},
+        {"id": 8, "kind": "agent", "title": "Nicer report (plan step 3)", "prompt": "Do step 3 of PLAN.md. If it conflicts with anything in this project, say so in your final message and say what you decided. Commit your work when you are done."},
+    ],
+}
