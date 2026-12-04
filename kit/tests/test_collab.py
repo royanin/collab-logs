@@ -112,6 +112,47 @@ class Ledger(Project):
         rows = [r for f in L.ledger_files() for r in L.read_rows(f)]
         self.assertEqual((len(rows), {r["task_id"] for r in rows}, sum(int(r["output"]) for r in rows)), (2, {"t"}, 6))
 
+    def _row(self, task, first, last, calls=1, sid="S1", model="m"):
+        return {"agent": "claude", "session_id": sid, "task_id": task, "first_ts": first, "through_ts": last, "api_calls": str(calls), "model": model}
+
+    def test_attribute_gaps_moves_orientation_to_the_next_task_and_wrap_up_to_the_previous(self):
+        rows = [self._row("unassigned", "2026-10-28T10:00:00.000Z", "2026-10-28T10:01:00.000Z"),
+                self._row("a", "2026-10-28T10:02:00.000Z", "2026-10-28T10:30:00.000Z"),
+                self._row("unassigned", "2026-10-28T10:31:00.000Z", "2026-10-28T10:32:00.000Z"),
+                self._row("b", "2026-10-28T11:00:00.000Z", "2026-10-28T11:30:00.000Z"),
+                self._row("unassigned", "2026-10-28T11:40:00.000Z", "2026-10-28T11:41:00.000Z")]
+        got = C.attribute_gaps(rows)
+        self.assertEqual([r["task_id"] for r in got], ["a", "a", "a", "b", "b"])
+        self.assertEqual([bool(r.get("inferred")) for r in got], [True, False, True, False, True])
+
+    def test_attribute_gaps_leaves_a_session_without_a_task_and_other_sessions_alone(self):
+        rows = [self._row("unassigned", "2026-10-28T10:00:00.000Z", "2026-10-28T10:01:00.000Z", sid="S1"),
+                self._row("unassigned", "2026-10-28T10:00:00.000Z", "2026-10-28T10:01:00.000Z", sid="S2"),
+                self._row("a", "2026-10-28T10:02:00.000Z", "2026-10-28T10:03:00.000Z", sid="S2")]
+        got = C.attribute_gaps(rows)
+        self.assertEqual([r["task_id"] for r in got], ["unassigned", "a", "a"])
+        self.assertEqual([r["task_id"] for r in rows], ["unassigned", "unassigned", "a"], "the input rows are not changed")
+
+    def test_report_with_attribute_gaps_keeps_the_total_and_says_how_much_is_inferred(self):
+        import contextlib
+        import io
+        p = self.d / "S1.jsonl"
+        _w(p, [_claude("2026-10-28T10:00:00.000Z", "r1", 1), _claude("2026-10-28T10:01:00.000Z", "r2", 2),
+               _claude("2026-10-28T10:05:00.000Z", "r3", 3), _claude("2026-10-28T10:30:00.000Z", "r4", 4)])
+        ev = [{"ts": "2026-10-28T10:02:00.000Z", "event": "start", "task": "a", "agent": "any"},
+              {"ts": "2026-10-28T10:20:00.000Z", "event": "end", "task": "a", "agent": "any"}]
+        L.upsert(L.slice_transcript(L.read_claude(p), "", ev, "u", "o"), "u", False)
+
+        def run(*extra):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                L.main(["report", "--by", "task", *extra])
+            return [l.split() for l in buf.getvalue().splitlines() if l.split()[:1] in (["a"], ["unassigned"])]
+        plain, view = run(), run("--attribute-gaps")
+        self.assertEqual({r[0]: r[1] for r in plain}, {"unassigned": "3", "a": "1"})
+        self.assertEqual(view, [["a", "4", "3"] + view[0][3:]])
+        self.assertEqual(sum(int(r["api_calls"]) for f in L.ledger_files() for r in L.read_rows(f)), 4, "the ledger is untouched")
+
     def test_watermark_makes_a_second_pass_count_nothing_and_idle_gaps_are_capped(self):
         p = self.d / "S1.jsonl"
         _w(p, [_claude("2026-10-28T10:00:00.000Z", "r1", 1), _claude("2026-10-28T20:00:00.000Z", "r2", 1)])

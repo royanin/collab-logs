@@ -28,7 +28,8 @@ counts only (API calls, tokens, model, effort, user, active time) to `<usage dir
 - Runs from the Claude Stop and SessionEnd hooks, and from `.githooks/pre-commit` (so Codex sessions are picked up at commit time).
 - Per call attribution by timestamp from the task journals (one file per person); calls outside a task are `unassigned`. A Claude session that starts with no active task is reminded to start one (`[tasks] nudge`).
 - Scope: a session counts only if it was launched inside this project. Sessions launched in a parent folder spanning several projects are not counted.
-- `python3 tools/usage_ledger.py report --by task|agent|user|model|effort|session|date [--task X] [--since YYYY-MM-DD]`.
+- `python3 tools/usage_ledger.py report --by task|agent|user|model|effort|session|date [--task X] [--since YYYY-MM-DD] [--attribute-gaps]`.
+  `--attribute-gaps` is a report-time view: calls with no task in a session that did start one (orientation before `task start`, wrap-up after `task end`) are counted on that session's tasks and shown as `inferred`. The ledger files are not changed.
 
 ## 6. Privacy
 A person may exclude stretches of their own work from the shared records. It covers only this framework's records, never the agents' own transcripts.

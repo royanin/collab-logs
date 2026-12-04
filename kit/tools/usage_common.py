@@ -175,3 +175,24 @@ def task_at(events: list[dict], ts: datetime, agent: str) -> str:
         if e.get("agent", "any") in ("any", agent):
             cur = e["task"] if e["event"] == "start" else UNASSIGNED
     return cur
+
+
+def attribute_gaps(rows: list[dict]) -> list[dict]:
+    """A report-time view: the `unassigned` calls of a session that did start a task go to a task of the same session (the ledger itself is not changed).
+    Before the session's first task started they go to that task (orientation); later ones go to the task that started last before them (wrap-up).
+    A session with no task row stays `unassigned`. Rows group calls by day, model and effort, so a row is placed by its `first_ts`: approximate.
+    Returns copies; a moved row gets `inferred = True`, so a report can say how much of a figure is inferred."""
+    by_session: dict[tuple, list[dict]] = {}
+    for r in rows:
+        if r["task_id"] != UNASSIGNED:
+            by_session.setdefault((r["agent"], r["session_id"]), []).append(r)
+    out = []
+    for r in rows:
+        tasks = by_session.get((r["agent"], r["session_id"]))
+        if r["task_id"] != UNASSIGNED or not tasks:
+            out.append(dict(r))
+            continue
+        earlier = [t for t in tasks if t["first_ts"] <= r["first_ts"]]
+        pick = max(earlier, key=lambda t: t["first_ts"]) if earlier else min(tasks, key=lambda t: t["first_ts"])
+        out.append(dict(r, task_id=pick["task_id"], inferred=True))
+    return out

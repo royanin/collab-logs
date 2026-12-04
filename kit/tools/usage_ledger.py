@@ -9,7 +9,7 @@
 Output: <records.usage>/<yyyy-mm>_<git user>.csv (default plan/usage), one row per (date, agent, session, task, model, effort), upserted. Per-user
 files do not conflict between collaborators. Idempotent: a watermark (`through_ts` per agent+session) means a call is
 counted once however often this runs. Attribution to a task is per call, by timestamp, from the task journals <records.usage>/tasks_<user>.jsonl
-(tools/task.py); calls outside any task go to `unassigned`.
+(tools/task.py); calls outside any task go to `unassigned` (`report --attribute-gaps` shows a view that moves them to the session's tasks, marked as inferred).
 
 Normalised columns (the vendors count differently):
     input_uncached  Claude: input_tokens                 Codex: input_tokens - cached_input_tokens
@@ -517,22 +517,26 @@ def report(a) -> int:
     all_rows = [(is_imported(p), r) for p in ledger_files() for r in read_rows(p)]
     n_imported = sum(1 for imp, _ in all_rows if imp)
     rows = [r for imp, r in all_rows if not (imp and a.live_only)]
+    if a.attribute_gaps:
+        rows = C.attribute_gaps(rows)
     rows = [r for r in rows if (not a.task or r["task_id"] == a.task) and (not a.since or r["date"] >= a.since)
             and (not a.agent or r["agent"] == a.agent) and (not a.user or r["git_user"] == a.user)]
     col = {"task": "task_id", "agent": "agent", "user": "git_user", "model": "model", "effort": "effort",
            "session": "session_id", "date": "date"}[a.by]
-    g: dict[str, dict] = defaultdict(lambda: {k: 0 for k in NUM} | {"sessions": set()})
+    g: dict[str, dict] = defaultdict(lambda: {k: 0 for k in NUM} | {"sessions": set(), "inferred": 0})
     for r in rows:
         x = g[r[col]]
+        x["inferred"] += int(r["api_calls"]) if r.get("inferred") else 0
         for k in NUM:
             x[k] += int(r[k])
         x["sessions"].add((r["agent"], r["session_id"]))
-    hdr = ["calls", "in_uncached", "cache_read", "cache_write", "output", "reasoning", "hit%", "act_h", "sess"]
+    show = a.attribute_gaps
+    hdr = ["calls"] + (["inferred"] if show else []) + ["in_uncached", "cache_read", "cache_write", "output", "reasoning", "hit%", "act_h", "sess"]
     lines = []
     for k, x in sorted(g.items(), key=lambda kv: -kv[1]["api_calls"]):
         denom = x["input_uncached"] + x["cache_read"] + x["cache_write"]
         hit = 100 * x["cache_read"] / denom if denom else 0
-        lines.append([k[:46], f"{x['api_calls']:,}", f"{x['input_uncached']:,}", f"{x['cache_read']:,}", f"{x['cache_write']:,}",
+        lines.append([k[:46], f"{x['api_calls']:,}"] + ([f"{x['inferred']:,}"] if show else []) + [f"{x['input_uncached']:,}", f"{x['cache_read']:,}", f"{x['cache_write']:,}",
                       f"{x['output']:,}", f"{x['reasoning']:,}", f"{hit:.1f}", f"{x['active_s'] / 3600:.1f}", str(len(x["sessions"]))])
     w = [max(len(h), *(len(r[i]) for r in lines)) if lines else len(h) for i, h in enumerate([a.by] + hdr)]
     print("  ".join(h.ljust(w[0]) if i == 0 else h.rjust(w[i]) for i, h in enumerate([a.by] + hdr)))
@@ -544,6 +548,8 @@ def report(a) -> int:
         n = 0
     if n:
         print(f"(excludes {n} private marker(s) on this machine; not identified)")
+    if show:
+        print("(`inferred` = calls moved from `unassigned` to a task of the same session: before its first task they go to that task, later ones to the task started last before them; the ledger itself is unchanged)")
     if n_imported:
         print(f"({'excluding' if a.live_only else 'including'} {n_imported} imported row(s) from sessions launched outside this project; `--live-only` leaves them out)")
     return 0
@@ -567,6 +573,7 @@ def main(argv=None) -> int:
     f.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("report")
     p.add_argument("--task"); p.add_argument("--agent"); p.add_argument("--user"); p.add_argument("--since"); p.add_argument("--live-only", action="store_true")
+    p.add_argument("--attribute-gaps", action="store_true", help="report only: put `unassigned` calls of a session that started a task on that session's tasks (marked as inferred)")
     p.add_argument("--by", default="task", choices=["task", "agent", "user", "model", "effort", "session", "date"])
     a = ap.parse_args(argv)
     if a.cmd == "record":
