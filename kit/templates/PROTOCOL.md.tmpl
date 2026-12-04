@@ -15,6 +15,7 @@ must have a row; `tools/check_log_row.py` checks it (Claude Stop hook blocks onc
 - Start work with `python3 tools/task.py start <slug>`; end it with `task.py end`. A slug looks like `2026-01-15-short-name`.
 - `start` creates the task doc from the template with `status: planned`. **Write the plan before the work.** Update the doc
   in the same commits as the work. At close fill Result and Decisions and dead ends, set the status, and move open items to the queue.
+- Every task gets a LOG row, including housekeeping (a harvest, a migration, a clean-up): the row is how a person finds the task doc later. Close the task in the same commit as its row.
 - The slug is the join key: `task:<slug>` in the LOG pointer cell; the ledger groups usage by it.
 - A task may span sessions, people and agents. A session may hold several tasks.
 

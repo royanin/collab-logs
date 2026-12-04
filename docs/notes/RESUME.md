@@ -7,7 +7,7 @@ It grew out of an earlier data-pipeline project and is generalized here. That pr
 test data and approval lists** (the owner said so on 2026-12-02; an earlier session pointed the viewer at it without asking and had to clean up).
 
 ## Where everything is
-- This repo: `/Users/royanin/Sites/fun/collab-kit`, branch `main`, 32 local commits, **nothing pushed** (never push or merge without the owner's go-ahead).
+- This repo: `/Users/royanin/Sites/fun/collab-kit`, branch `main`, 49 local commits, **nothing pushed** (never push or merge without the owner's go-ahead).
   Commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. **Stage individual files, never a directory or `-A`**: an untracked conversation export
   (`docs/notes/2026-12-02-150314-...txt`) sits in `docs/notes/` on purpose and must not be committed or deleted without the owner's say. **Known problem:** a `git add docs kit plan` swept it into commit
   `36f87d7`, unnoticed for 11 commits; it was untracked again in `593d9c8` (file kept), but **local history still contains it**. There is no remote, so nothing was pushed. Before any push the history should be rewritten to
@@ -20,7 +20,7 @@ test data and approval lists** (the owner said so on 2026-12-02; an earlier sess
   several tools, `adopt.py upgrade` would bring it up to date). Notes: `docs/notes/2026-12-02_retrofit_rehearsal.md` and `..._rehearsal2.md` (findings F1-F22, R1-R7, U1-U7).
 
 ## What exists and works (all tested on Python 3.9 and 3.12)
-Run from the repo root: `python3 -W error::ResourceWarning -m unittest discover -s kit/tests` (207 tests) and `... -s demos/tests` (21 tests). One test skips on 3.9, one needs `COLLAB_SLOW=1` (Z6).
+Run from the repo root: `python3 -W error::ResourceWarning -m unittest discover -s kit/tests` (278 tests) and `... -s demos/tests` (51 tests). One test skips on 3.9, one needs `COLLAB_SLOW=1` (Z6).
 - **Records and ledger:** per-person task journals (`tasks_<user>.jsonl`, `task.py split-journal` migrates the old shared file), ledger for Claude and Codex with contract tests (a changed format fails loudly),
   private windows and `forget`, outside-session import (`list-outside`, `import`, flagged `_imported` file, `report --live-only`), the SessionStart nudge when no task is active, `COLLAB_NOW` for reproducible histories.
 - **Checks:** `lint_log.py` (row shape, length, date order; pre-commit lints only the rows a commit adds), `doctor.py` (hooks interpreter, transcript expiry, LOG lint, edited kit files), `status.py` (drift report, `--strict` for CI),
@@ -29,8 +29,8 @@ Run from the repo root: `python3 -W error::ResourceWarning -m unittest discover 
 - **Viewer (`kit/tools/view.py`):** read-only pages on 127.0.0.1 (overview, LOG with filters that apply as you change them, row and commit pages, queue incl. tables-only view, tasks, usage by 7 groupings, docs); `--export DIR` for static HTML.
 - **Taken names (2026-12-03):** a project's own LOG, queue or task folder with the standard name is never read or used; the kit takes `<name>_kit_<n>` (or `--name`), `[legacy]` in `collab.toml` remembers the own file, and an agent harvests it for Gate B review (ADOPT step 5b; no script, so not yet tried with a real agent). Replaces the earlier use-in-place rule.
 - **Backfill (`kit/tools/backfill.py`):** deterministic `draft` and `accept` (no model).
-- **Demos:** scripted mode only; ledger in a demo is synthetic and says so.
-**Not built:** live-agent demo mode and episode prompt files (9.5), episodes 5-8; backfill model tiers 2 and 3 and U6
+- **Demos:** scripted mode (no agent; synthetic ledger; tours say so) and **live mode** (`demos/live.py`, 2026-12-03): a real headless `claude -p` works demo A (greenfield, plan with planted conflicts) or C (history, own LOG, harvest); output goes to `<out>.runs/`; results in `docs/notes/2026-12-03_live_runs.md` (Haiku, four runs, about $0.40).
+**Not built:** live mode for Codex, episode prompt files (9.5), episodes 5-8; backfill model tiers 2 and 3 and U6
 (turning confirmed rows into `task:` pointers); `upgrade` does not re-propose changed touch points; the Codex path of `forget` has no test; `counts-only` mode; Windows is untested.
 
 ## Decisions in one glance (details: DESIGN section 15)
@@ -39,6 +39,7 @@ Adoption never overwrites an existing file: kit block in `AGENTS.md` between mar
 Q8 per-person journals and Q9 `merge=union` are built. Q13: local web interface, read-only first, consent pages are built (`consent.py`, separate from the read-only `view.py`, no JavaScript); one hash-allowed filter script is the only JavaScript in the viewer.
 
 ## Next steps (the owner has not picked one; nothing here needs a decision unless marked)
+**Latest (2026-12-03, after live mode):** open for the owner: N2 (attribute `unassigned` calls?), N3 (backup rule on a first write), N5 (what live mode does next), I1/A3 (browser, interactive and Python 3.9 checks), L1 (publish, split demos). Scratch copies under the session scratchpad can be deleted on the owner's say.
 1. **Owner:** try the viewer in a real browser (`python3 kit/tools/view.py --root <project> --open`; search box, cursor behaviour); run an interactive agent session in a rehearsal clone (trust prompts, SessionStart nudge); rehearse on a repo with real history.
 2. **Owner decisions (queue row E1):** second adopter (suggested a sibling project), extraction tool (`git subtree split` now works, Z6 passed), macOS/Linux-only for v0.1, `counts-only` default. (Superseded: all answered 2026-12-03, see item 3.)
 3. Rehearsal 3 done 2026-12-03 (`docs/notes/2026-12-03_rehearsal3.md`): consent pages, install, upgrade and `prove` on a fresh clone of this repo and on copies of two older projects; bugs fixed; open: O3 (a person in a browser), O4 (Python 3.9 live), O5 (backfill redrafts logged work, queue K1). Decided 2026-12-03: GitHub, MIT, download and run in a project folder; demos in a separate repo; public repo by subtree split of `kit/`; dogfooding after publish; the export was purged from local history (file on disk, excluded locally; backup clone in the scratchpad). Also decided: macOS/Linux only, UTC dates, rename `plan/review/` to `plan/tasks/` (not yet built, queue row G1), ledger default counts plus task attribution, subtree split. Name stays `collab-kit`; second adopter is a generated messy-history repo (queue H1). A kit feature for optional conversation export is queued as F2.
