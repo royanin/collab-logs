@@ -182,7 +182,15 @@ def start(name: str, out: Path, kit: Path | None = None) -> tuple:
     live = getattr(mod, "LIVE", None)
     if not live:
         raise M.DemoError(f"demo {name!r} has no LIVE section")
-    out = M.make(name, out, kit, at_episode=1)
+    saved = os.environ.get("COLLAB_WHO")
+    os.environ["COLLAB_WHO"] = "human"                     # the starting state is built by the runner as the person, whatever agent the runner itself runs under
+    try:
+        out = M.make(name, out, kit, at_episode=1)
+    finally:
+        if saved is None:
+            os.environ.pop("COLLAB_WHO", None)
+        else:
+            os.environ["COLLAB_WHO"] = saved
     runs = out.with_name(out.name + ".runs")
     runs.mkdir(exist_ok=True)
     run = Run(out, (kit or M.REPO / "kit").resolve(), runs)

@@ -74,6 +74,12 @@ class Live(unittest.TestCase):
         self.assertIn("commits with an `Agent:` trailer:", obs)     # who the records say did the work is read from the repo too
         self.assertIn("LOG rows with a `by` cell: 0 of 0", obs)
 
+    def test_the_starting_state_is_committed_as_the_person_not_as_the_agent_the_runner_runs_under(self):
+        import subprocess
+        first = subprocess.run(["git", "log", "--reverse", "--format=%(trailers:key=Agent,valueonly,separator=;)"], cwd=self.out, capture_output=True, text=True).stdout.split("\n")[:4]
+        self.assertIn("human", first)
+        self.assertFalse([x for x in first if x.startswith(("claude", "codex"))], first)
+
     def test_the_manifest_says_live_and_check_demo_does_not_judge_it(self):
         m = json.loads((self.out / ".demo-manifest.json").read_text())
         self.assertEqual((m["mode"], m["live"]["model"]), ("live", "haiku"))
