@@ -33,6 +33,16 @@ if "step 3" in prompt:
 def sh(cwd, *a):
     return subprocess.run(a, cwd=cwd, capture_output=True, text=True).stdout
 
+REFUSER = TMP / "refusing_agent.py"
+REFUSER.write_text('''import json, subprocess
+hooks = subprocess.run(["git", "rev-parse", "--git-path", "hooks"], capture_output=True, text=True, check=True).stdout.strip()
+open(hooks + "/pre-commit", "w").write("#!/bin/sh\\necho no commits today >&2\\nexit 1\\n")
+subprocess.run(["chmod", "+x", hooks + "/pre-commit"], check=True)
+open("left.txt", "w").write("x")
+print(json.dumps({"result": "done", "total_cost_usd": 0, "num_turns": 1, "session_id": "fake"}))
+''')
+
+
 
 class Live(unittest.TestCase):
     @classmethod
@@ -138,6 +148,17 @@ class Command(unittest.TestCase):
 def tearDownModule():
     import shutil
     shutil.rmtree(TMP, ignore_errors=True)
+
+
+class HookRefusal(unittest.TestCase):
+    def test_a_commit_hook_that_refuses_the_runners_commit_is_recorded_and_the_run_goes_on(self):
+        out = TMP / "live-refused"
+        summary = Lv.execute("a", out, agent_cmd=f"{sys.executable} {REFUSER}")
+        first = summary["steps"][0]
+        self.assertIn("no commits today", first.get("hook_refused", ""))
+        self.assertEqual(len(summary["steps"]), 3)                       # the run did not stop
+        self.assertIn("a commit hook refused it", sh(out, "git", "log", "--format=%s", "-n", "5"))
+        self.assertEqual(sh(out, "git", "status", "--porcelain").strip(), "")
 
 
 if __name__ == "__main__":

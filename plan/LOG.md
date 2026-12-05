@@ -66,3 +66,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-04 | `kit` | report --attribute-gaps: unassigned calls shown on the session's tasks, marked inferred; demo A backup rule | task:2026-12-02-build-backlog |
 | 2026-12-04 | `kit` | Who did it: By column, log_row.py, who.py, journal and trailers; Codex live mode; runs checked | task:2026-12-02-build-backlog |
 | 2026-12-04 | `kit` | Harvest is a task (prompt and ADOPT 5b reworded, re-run wrote its row); log_row.py dates by local day; doctor checks a row's by against the commit trailer | task:2026-12-02-build-backlog |
+| 2026-12-05 | `demo-c` | Harvest re-run with Codex wrote its row; attribute-gaps checked on real live data; hook-refusal path tested and a crash fixed | task:2026-12-02-build-backlog |

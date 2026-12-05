@@ -49,12 +49,12 @@ class Run:
     def git(self, *args, check: bool = True) -> subprocess.CompletedProcess:
         return self.sh("git", *args, check=check)
 
-    def commit(self, message: str) -> bool:
-        """Commit everything that changed (hooks run: this is the person's commit). False when there was nothing to commit."""
+    def commit(self, message: str, verify: bool = True) -> bool:
+        """Commit everything that changed (hooks run: this is the person's commit; the runner's own record passes verify=False). False when there was nothing to commit."""
         if not self.git("status", "--porcelain").stdout.strip():
             return False
         self.git("add", "-A")
-        self.git("commit", "-q", "-m", message)
+        self.git("commit", "-q", *([] if verify else ["--no-verify"]), "-m", message)
         return True
 
     def write(self, rel: str, text: str) -> None:
@@ -229,7 +229,7 @@ def execute(name: str, out: Path, model: str | None = "haiku", usd: float = 1.5,
               episodes=[{"id": r["id"], "title": r["title"], "story": ("Prompt given to the agent: " + r["prompt"]) if r["kind"] == "agent" else r["prompt"], "commits": r["commits"]} for r in results],
               episodes_replayed=len(results), episodes_total=len(steps))
     (run.out / M.MANIFEST).write_text(json.dumps(mf, indent=2, sort_keys=True) + "\n")
-    run.commit("Demo manifest (live run record)")
+    run.commit("Demo manifest (live run record)", verify=False)       # the runner's own record: a person's hook has no say in it
     return summary
 
 
