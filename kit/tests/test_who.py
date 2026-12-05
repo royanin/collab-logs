@@ -36,11 +36,24 @@ class AgentOf(unittest.TestCase):
 
 
 class Detect(Project):
-    def test_a_persons_statement_comes_first_and_a_declared_agent_next(self):
+    def test_a_persons_statement_comes_first_and_a_declaration_only_fills_a_gap(self):
         w = W.detect(env={"COLLAB_WHO": "codex/gpt-x", "CLAUDECODE": "1"}, procs=["claude"], user="Ann")
         self.assertEqual((w["agent"], w["model"], w["how"]), ("codex", "gpt-x", "COLLAB_WHO"))
-        w = W.detect("claude", "claude-y", env={}, procs=[], user="Ann")
-        self.assertEqual((W.text(w), w["how"]), ("claude/claude-y · Ann", "declared"))
+        w = W.detect("claude", "claude-y", env={}, procs=[], user="Ann")                       # nothing detected: the declaration is used
+        self.assertEqual((W.text(w), w["how"]), ("claude/claude-y · Ann", "declared (nothing was detected)"))
+
+    def test_a_declared_model_never_overrides_the_one_in_the_transcript(self):
+        proj = self.d / "claude-home" / "p"
+        proj.mkdir(parents=True)
+        L.CLAUDE_HOME = proj.parent
+        _w(proj / "SID1.jsonl", [_claude("2026-10-28T10:00:00.000Z", "r1", 5)])
+        env = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "SID1"}
+        w = W.detect("codex", "gpt-5", env=env, procs=["claude"], user="Ann")
+        self.assertEqual((w["agent"], w["model"]), ("claude", "claude-x"))
+        self.assertIn("declared 'codex' ignored", w["how"])
+        self.assertIn("declared model 'gpt-5' ignored", w["how"])
+        w = W.detect("claude", "claude-z", env={"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "NOPE"}, procs=["claude"], user="Ann")    # no transcript: the declared model fills the gap
+        self.assertEqual((w["agent"], w["model"]), ("claude", "claude-z"))
 
     def test_no_agent_at_all_is_a_person_and_an_undecidable_case_says_unknown_in_the_cell(self):
         self.assertEqual(W.text(W.detect(env={}, procs=[], user="Ann")), "human · Ann")
@@ -84,15 +97,18 @@ class Detect(Project):
         self.assertEqual(W.detect(env={"CLAUDECODE": "1", "CODEX_CI": "1"}, procs=[], user="A")["agent"], "unknown", "no transcript found: no guess")
 
 
+NO_AGENT = {k: "" for k in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_CI", "COLLAB_WHO")}      # this session's own markers must not leak into a test
+
+
 class Journal(Project):
     def _start(self, *args, env=None):
-        with unittest.mock.patch.dict("os.environ", env or {}, clear=False), unittest.mock.patch.object(W, "ancestry", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as out:
+        with unittest.mock.patch.dict("os.environ", {**NO_AGENT, **(env or {})}, clear=False), unittest.mock.patch.object(W, "ancestry", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as out:
             T.main(["start", "2026-01-02-x", *args])
         return json.loads(C.tasks_file(C.git_user()).read_text().splitlines()[-1]), out.getvalue()
 
     def test_an_event_records_who_issued_it_and_keeps_the_scope_as_it_was(self):
         row, out = self._start("--by-agent", "codex", "--model", "gpt-x")
-        self.assertEqual((row["agent"], row["by_agent"], row["by_model"], row["by_how"]), ("any", "codex", "gpt-x", "declared"))
+        self.assertEqual((row["agent"], row["by_agent"], row["by_model"], row["by_how"]), ("any", "codex", "gpt-x", "declared (nothing was detected)"))
         self.assertIn("by codex/gpt-x", out)
 
     def test_when_detection_cannot_decide_the_event_says_unknown_and_the_output_asks_for_a_declaration(self):
@@ -145,8 +161,9 @@ class LogRow(Project):
         f.write_text(text)
         return f
 
-    def _add(self, *args):
-        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+    def _add(self, *args, env=None):
+        with unittest.mock.patch.dict("os.environ", {**NO_AGENT, **(env or {})}, clear=False), unittest.mock.patch.object(W, "ancestry", return_value=[]), \
+                contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
             rc = R.main(["add", *args])
         return rc, out.getvalue(), err.getvalue()
 
@@ -180,9 +197,7 @@ class LogRow(Project):
         rc, _, _ = self._add("--area", "kit", "--text", "x", "--task", "t", "--by-agent", "human")
         self.assertEqual((rc, f.read_text().splitlines()[-1].count("|")), (0, 5))
         f = self._log()
-        env = {"CLAUDECODE": "1", "CODEX_CI": "1", "CLAUDE_CODE_SESSION_ID": "", "CODEX_THREAD_ID": "", "COLLAB_WHO": ""}
-        with unittest.mock.patch.dict("os.environ", env), unittest.mock.patch.object(W, "ancestry", return_value=[]):
-            rc, _, err = self._add("--area", "kit", "--text", "x", "--task", "t")
+        rc, _, err = self._add("--area", "kit", "--text", "x", "--task", "t", env={"CLAUDECODE": "1", "CODEX_CI": "1"})
         self.assertEqual(rc, 0)
         self.assertIn("could not be detected", err)
         self.assertIn("| unknown · ", f.read_text())

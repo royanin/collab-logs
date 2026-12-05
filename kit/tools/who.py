@@ -4,10 +4,12 @@
     python3 tools/who.py                    # one line: agent/model · person   (add --json for the fields and how each was found)
 
 Order of trust, first match wins, and the result says which one was used (`how`):
-1. a person's explicit statement: the `COLLAB_WHO` environment variable (`agent/model`) or the `--agent`/`--model` a caller passes;
+1. a person's explicit statement: the `COLLAB_WHO` environment variable (`agent/model`);
 2. detection: the nearest ancestor process called `claude` or `codex`; where that cannot be read (Codex's sandbox forbids `ps`) the agent's own session variables; a Codex started from
    Claude carries both sets, and then the session whose transcript was written most recently is the one running this command (the outer agent is waiting); the model comes from that session's transcript, the same files the usage ledger reads (neither agent puts its model in the environment);
-3. no agent process and no agent variable at all: `human` (a person at a terminal; both agents set their variables for every command they run, which was checked on 2026-12-04);
+3. what the caller declares (`--by-agent`, `--model`): a fallback only. It is used when detection found no agent (`human` or `unknown`) or no model; where detection found both, the declaration is ignored and the
+   result says so, because an agent that names its own model is often wrong (a Codex declared `gpt-5` for a session the ledger shows as `gpt-5.6-sol`);
+4. no agent process and no agent variable at all: `human` (a person at a terminal; both agents set their variables for every command they run, which was checked on 2026-12-04);
    `unknown` is for what cannot be told apart (both families set and no transcript to decide, or a model that is not in the transcript). Never a guess: the lint and `doctor` list rows that say `unknown`. Python 3.9+, standard library only."""
 from __future__ import annotations
 
@@ -123,22 +125,31 @@ def detect(agent: str = "", model: str = "", env: dict | None = None, procs: lis
     """The fields: agent (claude|codex|human|unknown or what a person said), model, effort, user, session, how."""
     env = os.environ if env is None else env
     said = env.get("COLLAB_WHO", "")
-    if not agent and said:
-        agent, _, m = said.partition("/")
-        model = model or m
+    declared_agent, declared_model = agent, model
+    if said:
+        agent, _, model = said.partition("/")
         how = "COLLAB_WHO"
-    elif agent:
-        how = "declared"
     else:
         agent, how = agent_of(env, ancestry() if procs is None else procs)
         if agent == UNKNOWN and how.startswith("both"):
             agent = newest_session(env) or UNKNOWN
             how = "both families' variables are set: the session written most recently" if agent != UNKNOWN else how
+        model = ""
     session = session_of(agent, env) if agent in ("claude", "codex") else ""
     effort = ""
     if not model and agent in ("claude", "codex"):
         model, effort = model_of(agent, session)
         how += "; model from the transcript" if model else "; model not found"
+    if declared_agent or declared_model:                    # a declaration fills a gap and never overrides what was found
+        if agent in ("human", UNKNOWN) and declared_agent:
+            agent, how = declared_agent, "declared (nothing was detected)"
+            model = declared_model or model
+        elif declared_agent and declared_agent != agent:
+            how += f"; declared {declared_agent!r} ignored"
+        if model in ("", UNKNOWN) and declared_model:
+            model, how = declared_model, how + "; model declared"
+        elif declared_model and declared_model != model:
+            how += f"; declared model {declared_model!r} ignored"
     return {"agent": agent or UNKNOWN, "model": model or UNKNOWN, "effort": effort, "user": user or C.git_user(), "session": session, "how": how}
 
 

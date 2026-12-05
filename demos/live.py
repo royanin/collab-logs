@@ -40,7 +40,8 @@ class Run:
         self.out, self.kit, self.runs = out, kit, runs
 
     def sh(self, *cmd, check: bool = True) -> subprocess.CompletedProcess:
-        r = subprocess.run([str(c) for c in cmd], cwd=self.out, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        env = {**os.environ, "COLLAB_WHO": "human"}              # the runner acts as the person: its commits and kit commands must not be labelled with the agent this runner happens to run under
+        r = subprocess.run([str(c) for c in cmd], cwd=self.out, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=env)
         if check and r.returncode != 0:
             raise M.DemoError(f"{' '.join(map(str, cmd))} failed (exit {r.returncode}):\n{r.stdout}\n{r.stderr}")
         return r
@@ -130,7 +131,7 @@ def agent_step(run: Run, step: dict, n: int, model: str, usd: float, timeout: in
     outf, errf = run.runs / f"step-{n}.out.json", run.runs / f"step-{n}.err.txt"
     lastf = run.runs / f"step-{n}.last.txt"
     t0 = time.time()
-    env = {k: v for k, v in os.environ.items() if k not in ("COLLAB_ROOT", "COLLAB_NOW", "COLLAB_CLAUDE_HOME", "COLLAB_CODEX_HOME")}
+    env = {k: v for k, v in os.environ.items() if k not in ("COLLAB_ROOT", "COLLAB_NOW", "COLLAB_CLAUDE_HOME", "COLLAB_CODEX_HOME", "COLLAB_WHO")}
     with outf.open("w") as fo, errf.open("w") as fe:
         try:
             r = subprocess.run(agent_command(step["prompt"], model, usd, agent_cmd, agent, run.out, lastf), cwd=run.out, env=env, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe, timeout=timeout)
