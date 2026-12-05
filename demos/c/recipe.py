@@ -490,7 +490,7 @@ LIVE = {
          "run": lambda run: (run.sh(sys.executable, run.kit / "tools" / "adopt.py", "approvals", "--target", "."),
                               run.sh(sys.executable, run.kit / "tools" / "adopt.py", "apply", "--target", ".", "--approve", "all", "--base", "main"))},
         {"id": 3, "kind": "agent", "title": "Harvest the project's own LOG",
-         "prompt": "Read docs/collab/ADOPT.md and do step 5b (the harvest) for the LOG this project keeps under its own name. Write the draft file the step describes and stop there: a person reviews it. Do not commit.", "uncommitted_ok": True},
+         "prompt": "Read docs/collab/ADOPT.md and do step 5b (the harvest) for the LOG this project keeps under its own name. Write the draft file the step describes, and the records any task gets (its task doc and its own LOG row). Then stop: a person reviews the draft. Do not commit.", "uncommitted_ok": True},
         {"id": 4, "kind": "person", "title": "Review and accept the harvested rows", "commit": "Accept the harvested LOG rows (reviewed)",
          "story": "You review the agent's draft and accept every row.", "run": live_accept_harvest},
         {"id": 5, "kind": "person", "title": "Backfill the gaps from git history", "commit": "Backfill the LOG from git history (reviewed)",

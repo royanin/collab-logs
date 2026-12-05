@@ -125,6 +125,32 @@ def checks(root: Path) -> list:
             add("WARN" if none or unk else "OK", "LOG provenance", f"{len(body)} row(s): {none} with no `by`, {unk} unknown" + ("; add rows with log_row.py so the agent, model and person are filled in" if none or unk else "; each says who wrote it"))
     except Exception as e:                    # noqa: BLE001
         add("WARN", "LOG provenance", f"could not check: {e}")
+    # 7c3. a row's `by` against the `Agent:` trailer of the commit that added it (a commit by a person, or with no trailer, proves nothing: Codex's sandbox cannot commit)
+    try:
+        log_rel = cfg["records"]["log"]
+        text = (root / log_rel).read_text() if (root / log_rel).is_file() else ""
+        if re.search(r"^\|\s*Date\s*\|.*\|\s*By\s*\|?\s*$", text, re.I | re.M):
+            import lint_log
+            rows = [l for l in text.splitlines() if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)][-40:]
+            checked, bad = 0, []
+            for l in rows:
+                c = lint_log.cells(l)
+                if len(c) < 5 or not c[4]:
+                    continue
+                r = subprocess.run(["git", "log", "-S" + l, "--format=%(trailers:key=Agent,valueonly,separator=%x2C)", "--", log_rel], cwd=root, capture_output=True, text=True, timeout=30)
+                trailers = [t.strip() for t in r.stdout.splitlines() if t.strip()]
+                if r.returncode != 0 or not trailers:
+                    continue
+                said, by = trailers[-1], c[4].split("·")[0].strip()          # the oldest commit that touched this row's text is the last line
+                if "/" not in said:
+                    continue
+                checked += 1
+                if said != by:
+                    bad.append(f"{c[0]} {c[1]}: row says {by}, commit says {said}")
+            if checked:
+                add("WARN" if bad else "OK", "LOG row vs commit", f"{len(bad)} of {checked} agent-signed commit(s) disagree with their row" + (f"; first: {bad[0]}" if bad else ""))
+    except Exception as e:                    # noqa: BLE001
+        add("WARN", "LOG row vs commit", f"could not check: {e}")
     # 7d. the project's own files that kept the standard names (the kit never reads them itself; an agent harvests them on request)
     legacy = {k: v for k, v in cfg.get("legacy", {}).items() if isinstance(v, str)}
     if legacy:

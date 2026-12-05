@@ -4,14 +4,13 @@
     python3 tools/log_row.py add --area AREA --text "what happened" [--task SLUG | --pointer P] [--date YYYY-MM-DD] [--by-agent claude|codex|human --model ID]
 
 `by` is `agent/model · person`, found by tools/who.py (process, session variables, transcript); `--by-agent` and `--model` are for when detection fails, and a row that still
-cannot say writes `unknown · person` and warns. The pointer defaults to the task you are working on (`task:<slug>`). The date is today in UTC. A log whose header has no `By` column
+cannot say writes `unknown · person` and warns. The pointer defaults to the task you are working on (`task:<slug>`). The date is today on this machine (the same day the task doc is named for; the usage ledger alone is UTC). A log whose header has no `By` column
 (an older one) gets a four-cell row. The row must pass the length limit (`log.row_max_chars`); if it does not, nothing is written. Never edits an existing row. Python 3.9+, standard library only."""
 from __future__ import annotations
 
 import argparse
 import re
 import sys
-from datetime import timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -48,7 +47,7 @@ def add(a) -> int:
         print("log_row: no task is active: give --task SLUG or --pointer (a commit or a doc)", file=sys.stderr)
         return 2
     w = W.detect(a.by_agent, a.model, user=me)
-    day = a.date or C.now().astimezone(timezone.utc).strftime("%Y-%m-%d")
+    day = a.date or C.now().astimezone().strftime("%Y-%m-%d")
     row = build_row(a.area, a.text, pointer, day, W.text(w), with_by)
     problems = LL.lint([lines[head], "|---|", row], int(cfg["log"]["row_max_chars"]))
     problems = [m for _, m in problems if "earlier than the row above" not in m and "`by`" not in m]

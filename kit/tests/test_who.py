@@ -216,5 +216,31 @@ class DoctorProvenance(LogRow):
         self.assertIn("each says who wrote it", self.line())
 
 
+class DoctorRowVsCommit(LogRow):
+    def line(self):
+        return next((m for lvl, name, m in D.checks(self.root) if name == "LOG row vs commit"), None)
+
+    def _commit(self, row, agent):
+        f = self.root / "plan" / "LOG.md"
+        self._log((f.read_text() if f.exists() else LOG_BY) + row + "\n")
+        g = lambda *a: subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", *a], cwd=self.root, capture_output=True, text=True, check=True)
+        if not (self.root / ".git").exists():
+            g("init", "-q")
+        g("add", "plan/LOG.md")
+        g("commit", "-q", "-m", "row", *(["--trailer", f"Agent: {agent}"] if agent else []))
+
+    def test_a_row_that_disagrees_with_its_commits_agent_is_listed_and_a_person_or_no_trailer_proves_nothing(self):
+        self._commit("| 2026-01-02 | `x` | a | task:t | codex/g · Ann |", "claude/m")
+        self.assertIn("1 of 1 agent-signed commit(s) disagree", self.line())
+        self._commit("| 2026-01-03 | `x` | b | task:t | codex/g · Ann |", "codex/g")
+        self.assertIn("1 of 2", self.line())
+        self._commit("| 2026-01-04 | `x` | c | task:t | codex/g · Ann |", "human")
+        self.assertIn("1 of 2", self.line())
+
+    def test_no_trailers_means_no_line_at_all(self):
+        self._commit("| 2026-01-02 | `x` | a | task:t | codex/g · Ann |", "")
+        self.assertIsNone(self.line())
+
+
 if __name__ == "__main__":
     unittest.main()
