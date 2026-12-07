@@ -659,7 +659,7 @@ def page_usage(data: Data, L: Links, q: dict) -> str:
          + (f" This machine excludes {pv} private marker(s); they are not identified." if pv else "")
          + (f" Includes {sum(1 for r in data.usage if r['src'] == 'imported')} imported row(s) from sessions launched outside this project (group by source to see them apart)." if any(r["src"] == "imported" for r in data.usage) else "") + "</p>",
          f'<p>Group by: {switch or GROUP_LABEL[by]}</p>']
-    b.append(table([GROUP_LABEL[by], "calls", "uncached in", "cache read", "cache write", "output", "", "hit"], trows, (1, 2, 3, 4, 5, 7)))
+    b.append(table([GROUP_LABEL[by], "calls", "uncached in", "cache read", "cache write", "output", "output (bar, vs the largest row)", "hit"], trows, (1, 2, 3, 4, 5, 7)))
     b.append(f'<p class=sub>Total: {fmt(tot["api_calls"])} calls, {fmt(tot["output"])} output tokens, {fmt(tot["reasoning"])} reasoning tokens.</p>')
     return layout("Usage", "".join(b), L, "usage", data)
 

@@ -115,6 +115,13 @@ class Install(Repo):
         self.assertIn('project = "proj"', (self.t / "collab.toml").read_text())
         self.assertEqual(A.additions_only(self.t, self.base), [])
 
+    def test_a_greenfield_init_leaves_nothing_to_adopt_so_the_status_is_done(self):
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = A.init_greenfield(self.t, "collab", "proj")
+        self.assertEqual(rc, 0)
+        self.assertIn("Adoption status: **done**", (self.t / "AGENTS.md").read_text())
+
     def test_manifest_hashes_final_content_and_the_block_separately(self):
         self.install()
         lines = (self.t / "docs/collab/MANIFEST").read_text().splitlines()

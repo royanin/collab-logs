@@ -6,6 +6,9 @@ Rules for several people and several coding agents working in one repo with a sh
 - **Structural** (change rarely): `AGENTS.md`, `CLAUDE.md`, the runbook, the plan, this protocol, `collab.toml`.
 - **Growing records** (the project's memory): the LOG (index), task docs, the queue, the usage ledger.
 
+## 1a. Starting a session
+Orient before you act, and keep it small: `tail -25 plan/LOG.md` for what happened recently, the queue for what is open, and only the task doc(s) a row points to for work that is still `in-progress`. Do not read every task doc, the usage files or the agents' transcripts to find out where the project stands. Then start your own task (section 3).
+
 ## 2. The LOG
 One row per unit of work, about 150 characters, newest last. Detail goes in a task doc. A day with a production write
 must have a row; `tools/check_log_row.py` checks it (Claude Stop hook blocks once; pre-commit warns, or blocks when

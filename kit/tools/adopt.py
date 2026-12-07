@@ -643,15 +643,15 @@ def installed_state(target: Path) -> tuple:
 
 
 def init_greenfield(target: Path, kitdir: str, project: str) -> int:
-    """Greenfield: no questions (11.6). Install, write the approval list for the record, apply every proposal, set the hooks path."""
+    """Greenfield: no questions (11.6). Install, write the approval list for the record, apply every proposal, set the hooks path. Nothing is left to adopt (step 7 of 11.6), so the status is `done`."""
     if git(target, "rev-parse", "--is-inside-work-tree").returncode != 0:
         subprocess.run(["git", "-C", str(target), "init", "-q"], check=True)
-    p = build(target, kitdir, project, "in-progress")
+    p = build(target, kitdir, project, "done")
     rc = install(p)
     print(report(p))
     if rc:
         return rc
-    p = build(target, kitdir, project, "in-progress")                    # now that the files exist, the proposals are the touch points only
+    p = build(target, kitdir, project, "done")                    # now that the files exist, the proposals are the touch points only
     md = target / "docs" / "collab" / "adoption_approvals.md"
     if not md.exists():
         md.parent.mkdir(parents=True, exist_ok=True)
