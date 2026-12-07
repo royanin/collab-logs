@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live mode: a real agent works through a demo's episodes (DESIGN 9.4, 4.1a). Nothing is scripted except the starting state and the steps a person would do.
 
-    python3 demos/live.py <a|c> --out DIR [--agent claude|codex] [--model haiku] [--max-usd 1.5] [--timeout 1200] [--only 1,2] [--agent-cmd "CMD"]
+    python3 demos/live.py <a|c> --out DIR [--setup-only] [--agent claude|codex] [--model haiku] [--max-usd 1.5] [--timeout 1200] [--only 1,2] [--agent-cmd "CMD"]
     python3 demos/live.py --report DIR                 # print the report of a finished run again
 
 The starting state is built outside this repository (guard Z1), then each step of the demo's `LIVE["steps"]` runs in order: an `agent` step starts a fresh headless
@@ -233,6 +233,19 @@ def execute(name: str, out: Path, model: str | None = "haiku", usd: float = 1.5,
     return summary
 
 
+def setup_text(name: str, out: Path, live: dict) -> str:
+    """What to do by hand after `--setup-only`: the repo is ready, and each step is listed with the exact prompt the runner would have given the agent."""
+    lines = [f"The starting state of demo {name!r} is ready in {out}", "",
+             "Work in it as if it were your project:", f"  cd {out}", "  claude        # or: codex   (an interactive session: type each prompt below, or paste it)", "",
+             "Watch the records grow as you go, in a second terminal or the browser:", f"  python3 {out}/collab/view.py --root {out} --open", ""]
+    for st in live["steps"]:
+        what = st.get("prompt") if st["kind"] == "agent" else st.get("story", "")
+        lines += [f"Step {st['id']}  [{st['kind']}]  {st['title']}", f"    {what}", ""]
+    lines += ["Steps marked [person] are yours: the live runner does them from the command line (see demos/SCREENCAST.md for the commands and the consent pages).",
+              "Nothing here is recorded as a live run; there is no report. `git log` and the viewer show what happened."]
+    return "\n".join(lines)
+
+
 def report_md(s: dict) -> str:
     out = [f"# Live run of demo `{s['demo']}` (agent `{s.get('agent', 'claude')}`, model `{s['model']}`" + (f", up to ${s['max_usd_per_step']} per agent step)" if s.get("agent", "claude") == "claude" else ")"), "",
            "| Step | Who | Exit | Seconds | Turns | Cost USD | Commits | Left uncommitted |", "|---|---|---|---|---|---|---|---|"]
@@ -257,6 +270,7 @@ def main(argv=None) -> int:
     ap.add_argument("--agent-cmd", default="")
     ap.add_argument("--kit")
     ap.add_argument("--report")
+    ap.add_argument("--setup-only", action="store_true", help="build the starting state and list the steps and prompts; start no agent (you work in the repo yourself)")
     a = ap.parse_args(argv)
     try:
         if a.report:
@@ -264,6 +278,10 @@ def main(argv=None) -> int:
             return 0
         if not a.demo or not a.out:
             ap.error("give a demo and --out DIR, or --report DIR")
+        if a.setup_only:
+            _, live, run = start(a.demo, Path(a.out), Path(a.kit) if a.kit else None)
+            print(setup_text(a.demo, run.out, live))
+            return 0
         only = {int(x) for x in a.only.split(",") if x}
         model = a.model if a.model or a.agent == "codex" else "haiku"
         s = execute(a.demo, Path(a.out), model, a.max_usd, a.timeout, only, a.agent_cmd, Path(a.kit) if a.kit else None, a.agent)

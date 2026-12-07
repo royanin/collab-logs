@@ -150,6 +150,22 @@ def tearDownModule():
     shutil.rmtree(TMP, ignore_errors=True)
 
 
+class SetupOnly(unittest.TestCase):
+    def test_setup_only_builds_the_starting_state_lists_the_prompts_and_starts_no_agent(self):
+        out = TMP / "live-setup"
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = Lv.main(["a", "--out", str(out), "--setup-only"])
+        text = buf.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertTrue((out / "PLAN.md").exists())
+        self.assertIn("Step 1  [agent]", text)
+        self.assertIn("view.py", text)
+        self.assertFalse(out.with_name(out.name + ".runs").joinpath("REPORT.md").exists())
+        self.assertEqual(sh(out, "git", "status", "--porcelain").strip(), "")
+
+
 class HookRefusal(unittest.TestCase):
     def test_a_commit_hook_that_refuses_the_runners_commit_is_recorded_and_the_run_goes_on(self):
         out = TMP / "live-refused"

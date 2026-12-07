@@ -17,6 +17,7 @@ kit is installed with `adopt.py init`, and the usage ledger is **synthetic** (se
 
     python3 demos/live.py a --out ~/collab-demos/live-a --model haiku --max-usd 1.5     # greenfield: a plan with two planted conflicts, no history
     python3 demos/live.py c --out ~/collab-demos/live-c --model haiku --max-usd 1.5     # a project with history and its own LOG: install, harvest, backfill, then plan steps
+    python3 demos/live.py a --out ~/collab-demos/mine --setup-only                      # the same starting state, no agent: you run the steps yourself in an interactive claude or codex session
     python3 demos/live.py --report ~/collab-demos/live-a                                 # the report again (also in <out>.runs/REPORT.md)
 
 The starting state is built outside this repo, the kit is installed as a person would (steps marked *person*), and each *agent* step starts a fresh headless `claude -p` in the demo repo with a short prompt that never names the kit.
