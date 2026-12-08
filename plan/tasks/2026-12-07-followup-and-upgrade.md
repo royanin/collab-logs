@@ -18,7 +18,7 @@ Success: a live run in which a big follow-up prompt ("also add a chart") makes t
 ## Already done (2026-12-07, commits 8b2b53b and 1afcbec)
 - The AGENTS block and PROTOCOL 1a tell agents to orient at session start (last LOG rows, the queue, the open task doc).
 - The AGENTS block and PROTOCOL 3a tell agents to say in one line that they start a task for follow-up work, and to turn unfinished findings into queue rows.
-- `docs/collab/PEOPLE.md`: a one-page guide for people (the sentence to say, what they should see, what to do when an agent skips it). `install` and `upgrade` both write it.
+- `docs/collab/README.md`: a one-page guide for people (the sentence to say, what they should see, what to do when an agent skips it). `install` and `upgrade` both write it.
 - `adopt.py upgrade` was tried on copies of two older installs: it finished and `doctor` was clean. A greenfield `init` now sets the adoption status to `done`.
 - 2026-12-08: the origin project is no longer named anywhere in the repo (READMEs, DESIGN, notes, kit docs); lessons are stated generically. Kit README brought up to date (stale limits and the comparison table removed).
 
@@ -35,7 +35,7 @@ Success: a live run in which a big follow-up prompt ("also add a chart") makes t
 
 **R4. Observe the follow-up rule in a live run.** Add observations to the live reports: did step 2 read the LOG tail and the earlier task doc before starting; after a follow-up prompt, was a new task, a LOG row and a queue row created. Needs a follow-up step in demo A (for example "also show the monthly totals as a bar chart"). Compare Claude and Codex.
 
-**R5. One quickstart page for people (owner decision 2026-12-08).** `docs/collab/PEOPLE.md` is the quickstart guide, tied to the repo's `README.md`: the README links to it, and it tells people the whys and the hows. Everything a person says or does is written there once; every other file links to it and does not repeat it. It is installed by both `init` (greenfield) and `install` (retrofit), refreshed by `upgrade`, and removed only by `adopt.py remove`; it stays with the project. Agents may read it too, so it must not contradict `AGENTS.md` or `PROTOCOL.md`.
+**R5. One quickstart page for people (owner decision 2026-12-08).** `docs/collab/README.md` is the quickstart guide, tied to the repo's `README.md`: the README links to it, and it tells people the whys and the hows. Everything a person says or does is written there once; every other file links to it and does not repeat it. It is installed by both `init` (greenfield) and `install` (retrofit), refreshed by `upgrade`, and removed only by `adopt.py remove`; it stays with the project. Agents may read it too, so it must not contradict `AGENTS.md` or `PROTOCOL.md`.
 Contents:
 - **Why and how, short:** the problem, the memory in the repo (task docs, LOG, queue, ledger), and the routine (start a task, plan first, work, log, commit).
 - **Starting:** name the step or task; optional pointer to the LOG tail and the task doc.
@@ -44,7 +44,7 @@ Contents:
 - **What you should see** when work is done, **what to do if an agent skips it**, **what to avoid** (long chat summaries, "read everything in `plan/`", "continue where we left off" with no task named), **privacy**, the `followup` setting, and **updating** the kit.
 Work items:
 1. Write the quickstart as above; shorten the architecture page's "Starting an agent on a step" section to a summary and a link; make `live.py --setup-only` print the link.
-2. Link it from the repo `README.md` (a quickstart section). The source is `kit/templates/PEOPLE.md.tmpl`, which GitHub shows as plain text; either link there or keep a rendered copy at `docs/PEOPLE.md` that a test compares with the rendered template.
+2. Link it from the repo `README.md` (a quickstart section). The source is `kit/templates/README.md.tmpl`, which GitHub shows as plain text; either link there or keep a rendered copy at `docs/PEOPLE.md` that a test compares with the rendered template.
 3. **Discoverability in an adopted project.** The project's own README is not the kit's to edit, and nothing today points a person at the guide (only `PROTOCOL.md` 3a, which agents read). Candidates, to choose: print the path at the end of `install` / `init` / `join`; show it on the viewer's overview; list it in `doctor`; have the agent tell the person about it when adoption or a join finishes.
 4. **A consistency test** so people's and agents' instructions cannot drift: every `tools/` command named in the guide exists, and the shared rules (LOG tail, follow-up wording, the `followup` values) match `PROTOCOL.md` and the AGENTS block.
 
@@ -61,7 +61,7 @@ Work items:
 
 ## Open items
 - R1 to R5 above.
-- File name: keep `PEOPLE.md`, or install it as `docs/collab/README.md` so GitHub shows it when the folder is opened.
+- File name: decided 2026-12-08, `docs/collab/README.md`. An install made while it was called `PEOPLE.md` keeps that file; `upgrade` says it is no longer shipped and leaves it in place, and adds `README.md` beside it.
 - Whether `followup` defaults to `suggest` (recommended) or `auto`.
 - Whether the mode is read at run time (recommended) or rendered into the AGENTS block at install.
 - Whether the old `By`-less LOG header should be offered a rewrite by `upgrade` (today it keeps working on four cells).

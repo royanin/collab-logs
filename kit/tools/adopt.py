@@ -297,7 +297,7 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
         toml += ("\n[legacy]                         # the project's own files that kept the standard names; the kit does not read or change them (harvest: docs/collab/ADOPT.md)\n"
                  + "".join(f'{k} = "{v}"\n' for k, v in p.legacy.items()))
     add_write(p, "collab.toml", toml.encode())
-    for tmpl, dest in (("PROTOCOL.md.tmpl", "docs/collab/PROTOCOL.md"), ("ADOPT.md.tmpl", "docs/collab/ADOPT.md"), ("PEOPLE.md.tmpl", "docs/collab/PEOPLE.md"),
+    for tmpl, dest in (("PROTOCOL.md.tmpl", "docs/collab/PROTOCOL.md"), ("ADOPT.md.tmpl", "docs/collab/ADOPT.md"), ("README.md.tmpl", "docs/collab/README.md"),
                        ("task_doc.md.tmpl", "docs/collab/task_doc.template.md")):
         add_write(p, dest, read_tmpl(tmpl, p).encode())
     for key, tmpl in (("log", "LOG.md.tmpl"), ("queue", "open_work_next.md.tmpl")):

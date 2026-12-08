@@ -33,7 +33,7 @@ Kit files use the literal `tools/`; the installer rewrites it to the kit directo
 | `templates/agents_block.md.tmpl` | inside `AGENTS.md`, between its markers | Kit-owned block (replaced on upgrade); carries the rule not to read sample material |
 | `templates/ADOPT.md.tmpl` | `docs/collab/ADOPT.md` | Agent-neutral adoption runbook (retrofit, greenfield, join) |
 | `templates/PROTOCOL.md.tmpl` | `docs/collab/PROTOCOL.md` | Framework-owned rules (replaced on upgrade) |
-| `templates/PEOPLE.md.tmpl` | `docs/collab/PEOPLE.md` | A one-page guide for people: what to say to agents, what to expect |
+| `templates/README.md.tmpl` | `docs/collab/README.md` | A one-page guide for people: what to say to agents, what to expect (GitHub shows it when the folder is opened) |
 | `templates/LOG.md.tmpl`, `open_work_next.md.tmpl` | `plan/LOG.md`, `plan/open_work_next.md` | Empty index and queue with the conventions that stop format drift |
 | `templates/task_doc.md.tmpl` | `docs/collab/task_doc.template.md` | The task doc (a.k.a. fact file) skeleton, plan first |
 | `templates/gitignore.snippet` | append to `.gitignore` | Keeps the ledger committed and local files local |
