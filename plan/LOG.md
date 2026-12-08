@@ -69,3 +69,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-05 | `demo-c` | Harvest re-run with Codex wrote its row; attribute-gaps checked on real live data; hook-refusal path tested and a crash fixed | task:2026-12-02-build-backlog |
 | 2026-12-07 | `kit` | Greenfield init sets adoption done; session-start orientation in AGENTS block and PROTOCOL; usage bar column labelled | task:2026-12-02-build-backlog |
 | 2026-12-07 | `kit` | Follow-up work rule (AGENTS block, PROTOCOL 3a) and a people guide, PEOPLE.md; upgrade tried on two older installs | task:2026-12-02-build-backlog |
+| 2026-12-07 | `kit` | Wrote down the follow-up nudge, upgrade touch points, versioning and live-observation items as queue rows R1 to R4 and a task doc | task:2026-12-07-followup-and-upgrade |
