@@ -1,0 +1,41 @@
+# Working with agents under the kit: a one-page guide for people
+
+The agents read the rules themselves (`AGENTS.md`, then `docs/collab/PROTOCOL.md`). This page is for you: what to say, what to expect, and what to do when an agent forgets.
+
+## Starting
+- Name the step or the task: "Do step 2 of PLAN.md." or "Continue 2026-01-15-ingest."
+- Optional but cheap: "Read the last 25 rows of `plan/LOG.md` and the task doc for this task first."
+
+## Follow-up work (the part that is easy to miss)
+A follow-up in the same conversation is new work. If it changes files, it needs its own task, or the records stop matching what happened. Say it once, in one line:
+
+> Treat this as a new task: start it, plan first, update the queue, and add a LOG row when you are done.
+
+A good agent answers with a line such as "collab-kit: starting task `2026-01-16-fix-dates` for this", and writes the plan in the task doc before it changes anything. If the follow-up continues the task that is already open, say "this is part of the open task" instead.
+
+| You ask for | What should be created |
+|---|---|
+| A new piece of work that changes files | A new task (task doc), then one LOG row when done |
+| More work on the open task | Nothing new; the task doc gets an update |
+| Something found but not finished | A queue row with the next step |
+| A read-only question or an explanation | Nothing |
+
+## What you should see when work is done
+1. A task doc in `plan/tasks/` with the plan, what was tried, the result and the decisions.
+2. One LOG row in `plan/LOG.md` pointing at it, with a `By` cell naming the agent, the model and you.
+3. The queue (`plan/open_work_next.md`) updated for what is still open.
+4. Everything committed together, with `Agent:` and `User:` lines on the commit.
+
+## If an agent skips it
+- Say: "Follow the collab protocol: start a task for this, update the queue, and add the LOG row." Agents usually do it straight away.
+- Check: `python3 tools/doctor.py` (what is wrong) and `python3 tools/status.py` (commits with no LOG row, tasks left open, unassigned usage).
+- Fix a missing row after the fact: `python3 tools/log_row.py add --area A --text "..." --task SLUG`. Do not edit old rows; the LOG is append-only.
+
+## Please avoid
+- "Read everything in `plan/`": it costs tokens and brings in stale notes.
+- "No need to log this": the records are only useful if they are complete.
+- Typing the `By` cell yourself or asking an agent to: the tool fills it in.
+- Pointing agents at templates, examples or demo recipes: those are samples.
+
+## Your own privacy
+`python3 tools/task.py private` leaves a stretch of your work out of the shared usage records; `python3 tools/task.py resume` ends it.

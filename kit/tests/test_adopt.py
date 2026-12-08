@@ -102,7 +102,7 @@ class Install(Repo):
     def test_greenfield_install_is_rendered_and_additions_only(self):
         p, rc = self.install()
         self.assertEqual(rc, 0)
-        for rel in ("collab/task.py", "docs/collab/PROTOCOL.md", "docs/collab/ADOPT.md", "docs/collab/MANIFEST", "plan/LOG.md",
+        for rel in ("collab/task.py", "docs/collab/PROTOCOL.md", "docs/collab/ADOPT.md", "docs/collab/PEOPLE.md", "docs/collab/MANIFEST", "plan/LOG.md",
                     "AGENTS.md", "CLAUDE.md", "collab.toml", ".claude/settings.json", ".githooks/pre-commit"):
             self.assertTrue((self.t / rel).exists(), rel)
         self.assertTrue(os.access(self.t / ".githooks" / "pre-commit", os.X_OK))
