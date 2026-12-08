@@ -565,6 +565,9 @@ remain unbuilt; the demos are meant to move to their own repository (`git subtre
   creates a fresh git repo with the bundled data and the kit installed by `init --adopt`, makes a baseline commit, and prints
   the first prompt to paste. Running it twice yields identical repos (seeded data, fixed timestamps), so the answer keys can be
   asserted. The redo, isolation and extraction rules are in 4.1a.
+- **`--no-kit` (built 2026-12-08):** stops at the starting project, before the kit is installed: for demo A the baseline commit, for the retrofit demo C its own 21-commit history.
+  It writes no kit, no manifest and no fixed git identity, so the person's own identity applies and they install the kit themselves with `adopt.py init --target .`, as a real adopter would.
+  This is the starting point the quickstarts (9.7) use. Demo A's `PLAN.md` is not in its baseline (the live recipe adds it), so the quickstart for A must supply it (open, 9.7).
 
 ### 9.5 Episodes and pre-configured prompts
 Written for demo A; demo B reuses episodes 0, 1, 4, 5 and 6 with its own task list (9.3). Episode prompts live in
@@ -601,6 +604,33 @@ Vocabulary is as in 2.1: "fact files" are the per-task docs that begin as plans 
 ### 9.6 Backfill demo (phase 2)
 Ship a **fixture repo with ~40 commits and no framework**, plus an **answer key** (the LOG a human would have written).
 The backfill is scored against the key (area, title, grouping), and the demo shows what each cost tier recovers. This is fixture F in 9.2.
+
+
+### 9.7 Quickstarts and a finished-project showcase (decided and trialled 2026-12-08)
+
+**Quickstart per demo.** One short `QUICKSTART.md` per demo, in the order a person does things: make a folder, build the starting project (`make_demo.py <demo> --out DIR --no-kit`), install the kit
+with `adopt.py init`, start Claude or Codex, type these prompts, look here for this. The generic habits stay in `docs/collab/README.md` (R5); the quickstart holds only what is specific to the demo.
+"What you should see" lines are drawn from the live runs' observation lists and phrased as "typically", never as pass or fail, because a real agent differs each time. One difference between the
+agents is stated as unconfirmed: in the live runs Codex's sandbox could not write to `.git`, so it could not commit; interactive Codex outside Claude has not been tested. **Demos A and C only for now;
+B waits until the owner has run it with a live agent.** `demos/README.md` and `SCREENCAST.md` shrink to links so the instructions live in one place.
+
+**No zipped finished demo in the repo.** A zip is a binary that cannot be diffed, grows git history with each regeneration, goes stale as the kit changes (the `By` column, the `session` field and the
+people guide were all added in one week), is a single non-repeatable agent run that a newcomer may think they have failed to match, and carries the real login name and absolute paths in a live demo's ledger.
+What replaces it: (a) the scripted reference, built on demand with `make_demo.py` and cached by (kit version, recipe hash, seed), so the repeatable parts are not redone; (b) a static **showcase** of the
+viewer exported after each step, so a visitor can see what a finished project looks like, stamped with its kit version and the caveat that a real run differs in wording and numbers (scripted demos: usage is synthetic).
+
+**Where the showcase lives (trial built, not yet chosen).** The owner's constraint: a casual visitor to the GitHub repo should see a finished project without cloning, and the cost of carrying it in clones should stay small.
+Built for demo A in a scratch repo (`~/collab-demos/showcase-trial`, three branches, nothing pushed; see `docs/notes/2026-12-08_demo_showcase_trial.md`):
+
+| Option | What a visitor sees | Size (demo A) | Notes |
+|---|---|---|---|
+| 1. Orphan `gh-pages` branch, served by GitHub Pages | A landing page and the real click-through tour | about 1 MB, 113 files | Only option that shows the real viewer to a non-cloner. A plain clone still fetches the branch; history can be squashed on each publish. **Leading choice** |
+| 2. Orphan `showcase` branch of Markdown and screenshots | A README with a grid of screenshots (Overview, LOG, Queue per step) | about 1 MB | Renders on github.com with no hosting, but nothing is clickable |
+| 3. `docs/showcase/<demo>/` on `main` | The same tour as option 1, as files | about 1 MB | GitHub shows `.html` as source, so a visitor sees code unless Pages serves it. `.gitattributes` `-diff linguist-generated` keeps it out of PR diffs and language stats |
+| 4. Markdown tour in the README | A table and a few screenshots | smallest | Loses the click-through, which is the point of the viewer. Not built |
+
+Checked on demo A: building the tour twice from the same demo gives byte-identical output (so a committed export diffs empty unless the kit, recipe or viewer changed), and a search of the export found no login name or
+absolute path. **Open:** the owner's choice between the options; the export step as a real script in `demos/`; scrubbing for live-run exports (a real ledger has the login name); demo A's `PLAN.md` in the `--no-kit` output.
 
 ## 10. Viewer and backfill designs (summarized)
 
@@ -997,3 +1027,4 @@ source text is data, never instructions; a secrets scan runs before anything is 
 | 2026-12-07 | **Follow-up work:** the AGENTS block and PROTOCOL 3a tell an agent to say in one line that it is starting a task for new work that changes files, to turn unfinished findings into queue rows, and to need no task for read-only questions. **`docs/collab/README.md`** is a one-page guide for people (the one sentence to say, what they should see, what to do when an agent skips it); installed by `install` and `upgrade`. Open: a Claude `UserPromptSubmit` nudge when no task is active, and `upgrade` re-proposing touch points (settings, hook chain) | 6.7, 4.3 |
 | 2026-12-08 | **`demos/` stays in this repo** (owner, for now; supersedes the plan to split it out; `git subtree split --prefix=kit` still works if only the kit is wanted later). **Demo B is left as it is.** **The origin project is not named anywhere in the repo.** **`docs/collab/README.md` is the one quickstart page for people** (installed under that name so GitHub shows it when the folder is opened; it was briefly `PEOPLE.md`) (whys and hows, prompts), tied to the repo README and installed with the kit in both greenfield and retrofit | 4.1a, 11.10 |
 | 2026-12-08 | **Review fixes S1 to S9** (`plan/tasks/2026-12-08-review-fixes.md`): ledger dates are **UTC** (the code used the local zone), journal events carry the **session**, undated slugs are **silently dated**, ledger and LOG writes are **locked**, drafts never carry a secret (comments included), the lint rejects malformed dates and extra cells, task matching in the viewer is exact, `doctor` lists duplicate task ids, dangling pointers and closed tasks with no row, file names for names with replaced characters get a short hash, and `plan/review` is kept only with evidence of an earlier kit install | 6.1, 6.2, 14 |
+| 2026-12-08 | **Demo quickstarts and showcase:** one `QUICKSTART.md` per demo (A and C only for now; B after the owner's live run); no zipped finished demo in the repo; a scripted reference built on demand and cached; a static viewer showcase chosen between a `gh-pages` branch (leading), a Markdown/screenshot branch and a `docs/showcase/` folder; `make_demo.py --no-kit` built | 9.4, 9.7 |

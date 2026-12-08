@@ -92,118 +92,74 @@ dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px;
 .faces { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 .faces div { border: 1.5px solid; border-radius: 4px; padding: 9px 11px; font-size: 0.9rem; }
 .faces b { display: block; }
+
+nav.top { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.9rem; margin: 14px 0 0; }
+nav.top a { color: var(--prog); }
+a { color: var(--prog); }
+details { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 14px; margin: 10px 0; }
+details > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+details[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+details > :last-child { margin-bottom: 14px; }
+.alt { font-size: 0.9rem; color: var(--muted); max-width: 80ch; }
+.example { border-left: 4px solid var(--words); background: var(--words-bg); padding: 8px 14px; border-radius: 0 4px 4px 0; max-width: 82ch; }
+.example p { margin: 0 0 8px; } .example p:last-child { margin: 0; }
+table.stack { min-width: 0; }
+@media (max-width: 700px) {
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack tr { border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; background: var(--surface); }
+  table.stack td { border: 0; padding: 3px 0; }
+  table.stack td:first-child { font-weight: 700; }
+  table.stack td[data-h]::before { content: attr(data-h) ": "; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+}
 </style>
 </head>
+
 <body>
 <main>
 
 <header>
   <h1>How collab-kit fits together</h1>
-  <p class="lede">The kit gives a team of people and coding agents one shared memory inside the repo. Most of what it stores is written content: what was done, decided and ruled out. Only the usage ledger and the task journal hold numbers and identifiers. The first section says why the memory is built this way. Part 1 shows the files the kit leaves behind and how they connect; Part 2 shows what makes them appear and stay correct. Source: <code>docs/DESIGN.md</code>, sections 4 to 6, 10 and 11.</p>
+  <p class="lede">collab-kit helps people and coding agents continue each other&rsquo;s work in a Git repository. It keeps a shared record of the plan, what changed, decisions and dead ends, and what remains open, so the next person or agent can resume from the repository.</p>
+  <p class="lede">The memory is stored as plain files alongside the code. A short LOG points to task documents, a queue tracks unfinished work, and a usage ledger records model calls and tokens. Instructions define the routine; Python tools and hooks support it and check for omissions.</p>
+  <p class="lede">Each task adds some documentation work: plan first, record the outcome, and leave enough context for a handoff. The project is early and has been exercised on generated demos.</p>
+  <nav class="top" aria-label="On this page"><a href="#why">Why</a><a href="#read">What to read and write</a><a href="#life">One task</a><a href="#share">Sharing</a><a href="#adopt">Adopting</a><a href="#limits">Limits and next steps</a><a href="#ref">Reference</a></nav>
 </header>
 
-<section aria-labelledby="min">
-  <h2 id="min">In one minute</h2>
-  <p>collab-kit is a set of plain files, small Python programs and hooks that you add to a git repository. Together they give every person and every coding agent (Claude Code and Codex today) a shared place to read what has happened and to write what they do. It does not change how you code. It adds a routine around the work: start a task, write the plan, do the work, leave a one-line log entry, and let the kit count the effort.</p>
-  <ul class="path">
-    <li><b>Status:</b> early. It has three generated demo projects (a greenfield data pipeline, a small command-line tool and a retrofit of a project with history). Real agents, Claude (Haiku) and Codex, have worked the pipeline and the retrofit. It has not yet been used on a real team's project.</li>
-    <li><b>Needs:</b> macOS or Linux, Python 3.9 or newer (standard library only), git. Windows is untested.</li>
-    <li><b>Nothing leaves your machine</b> because of the kit: it reads files already on disk and writes files into your repo. It never pushes.</li>
-  </ul>
-</section>
-
-<div class="part">Why &mdash; the philosophy behind the memory</div>
-
 <section aria-labelledby="why">
-  <h2 id="why">The problem, and the kit's answer</h2>
-  <p>Each problem below is followed by what the kit does about it.</p>
+  <h2 id="why">Why collab-kit exists</h2>
   <ul class="pairs">
-    <li><b>Nothing is shared.</b> An agent forgets everything when its session ends. Its chat history belongs to one tool on one machine, so a teammate, or a second agent such as Codex next to Claude, sees none of it.
-      <ul><li><b>The memory lives in the repo,</b> as plain files that any person or agent can read. It travels with the code through git and is reviewed like code.</li></ul></li>
-    <li><b>Notes have no common shape.</b> Each person and each agent keeps notes in its own way, so they cannot be searched, compared or merged, and they grow until nobody reads them.
-      <ul><li><b>Task notes hold the detail,</b> one document per task with the same sections: goal, plan, what was tried, result, decisions and dead ends.</li>
-          <li><b>A log holds a one-line cue per event.</b> It tells people and agents which note to open, so they read a short index and open only what they need.</li></ul></li>
-    <li><b>Decisions are made twice.</b> Without a record of what was tried and ruled out, dead ends get walked again.
-      <ul><li>The task note has a section for <b>decisions and dead ends</b>, and the queue says what is still open.</li></ul></li>
-    <li><b>No one can say who did what, or how much it took.</b>
-      <ul><li><b>Every record says who:</b> the agent, the model and the person. When that cannot be told, it says <code>unknown</code> rather than guessing.</li>
-          <li><b>A ledger gives a quantitative overview</b> of where the work went: calls and tokens per task, agent and person. It holds numbers only, never a conversation.</li></ul></li>
-    <li><b>Reminders get ignored.</b> An instruction such as "log what you did" is followed most of the time and skipped some of the time, and nothing signals the miss.
-      <ul><li><b>Hooks and programs do the checking wherever possible,</b> instead of relying on prompts alone, because a prompt is easier to ignore. Instructions still say what to write; hooks make sure the step happened.</li></ul></li>
-    <li><b>Shared files collide.</b> When several people append to one file, their edits conflict.
-      <ul><li><b>People get their own files for numbers,</b> and the shared LOG merges line by line. Anything reconstructed after the fact is labelled <code>inferred</code>.</li></ul></li>
+    <li><b>Nothing is shared.</b> An agent forgets everything when its session ends, and its chat history belongs to one tool on one machine.
+      <ul><li>The memory lives in the repo as plain files that any person or agent can read. It travels with the code through Git and is reviewed like code.</li></ul></li>
+    <li><b>Notes have no common shape, and decisions get made twice.</b>
+      <ul><li>One task document per task has the same sections: goal, plan, what was tried, result, and decisions and dead ends. A one-line LOG says which document to open, so a reader scans a short index and opens only what they need.</li></ul></li>
+    <li><b>No one can say who did what, or how much model usage it took.</b>
+      <ul><li>Records say who: agent, model and person, or <code>unknown</code> when that cannot be told. The ledger counts calls and tokens per task, agent and person. It holds numbers only, never a conversation.</li></ul></li>
+    <li><b>Reminders get ignored.</b>
+      <ul><li>Instructions say what to write. Hooks check selected signs that a step may be missing, so the routine does not rest on memory alone.</li></ul></li>
   </ul>
+  <p>For setup you need macOS or Linux, Python 3.9 or newer (standard library only), git, and <code>jq</code> for the Claude Stop hook. Windows is untested.</p>
 </section>
 
-<section aria-labelledby="gain">
-  <h2 id="gain">What you gain</h2>
+<section aria-labelledby="read">
+  <h2 id="read">What to read and where to write</h2>
+  <p>Seven kinds of record answer seven questions. Paths are the defaults and can be changed in <code>collab.toml</code>.</p>
   <div class="panel">
-    <table>
-      <thead><tr><th>If you have&hellip;</th><th>What the structure gives you</th></tr></thead>
+    <table class="stack">
+      <thead><tr><th>Record</th><th>Question it answers</th><th>Default location</th><th>Written by</th></tr></thead>
       <tbody>
-        <tr><td><b>Several agents</b><br>Claude Code, Codex, a new session tomorrow</td><td>They start from the same files and the same rules, so a task begun by one can be continued by another. Every row says which agent and model wrote it, so you can compare how each behaves on the same work.</td></tr>
-        <tr><td><b>Several people</b></td><td>Each person's journal and ledger are their own files, so nobody collides. The shared LOG merges line by line, and each line says who wrote it. A newcomer reads the LOG and the task docs and is caught up, and a person can leave a stretch of work out with a private window.</td></tr>
-        <tr><td><b>Token cost</b></td><td>Expected, not measured here: an agent that reads a short index and one task doc should spend fewer tokens than one that rereads long history or rediscovers what the team already knows. The ledger exists so you can measure it: calls and tokens per task, per agent, per person. A live demo run records them for every step.</td></tr>
-        <tr><td><b>Collaboration and review</b></td><td>Work is explained as it happens: a plan before the code, decisions and dead ends written down, a result at the end. A reviewer can follow one task from its LOG line to its doc, its commits and its cost.</td></tr>
-        <tr><td><b>Accountability</b></td><td>Commits, LOG rows, journal events and task docs all say who. <code>doctor</code> compares a row's author with the commit that added it, and says <code>unknown</code> where it cannot tell.</td></tr>
-        <tr><td><b>An existing project</b></td><td>The kit never overwrites a file. Each change to a file you own is a proposal you approve, and history is brought in as reviewed drafts.</td></tr>
+        <tr><td>Rules</td><td data-h="Answers">How do we work here?</td><td data-h="Where"><code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>docs/collab/PROTOCOL.md</code>, <code>collab.toml</code></td><td data-h="Writes">The project; the kit owns <code>PROTOCOL.md</code></td></tr>
+        <tr><td>LOG</td><td data-h="Answers">What happened, when, and who did it? One line per event, pointing at a task document.</td><td data-h="Where"><code>plan/LOG.md</code></td><td data-h="Writes">People and agents, appending; never edited later</td></tr>
+        <tr><td>Task documents</td><td data-h="Answers">What was this piece of work, and what was tried?</td><td data-h="Where"><code>plan/tasks/&lt;date&gt;-&lt;slug&gt;.md</code></td><td data-h="Writes">People and agents: plan first, then updates, then a result</td></tr>
+        <tr><td>Queue</td><td data-h="Answers">What is still open, and what is the next step?</td><td data-h="Where"><code>plan/open_work_next.md</code></td><td data-h="Writes">People and agents, in the same commit as the work</td></tr>
+        <tr><td>Commits</td><td data-h="Answers">What changed in the code and data?</td><td data-h="Where">Git history</td><td data-h="Writes">Message carries <code>task:&lt;slug&gt;</code>, and <code>Agent:</code> and <code>User:</code> lines are added by a hook</td></tr>
+        <tr><td>Task journal</td><td data-h="Answers">Who started or ended which task, and when?</td><td data-h="Where"><code>plan/usage/tasks_&lt;user&gt;.jsonl</code></td><td data-h="Writes">The kit, one file per person</td></tr>
+        <tr><td>Usage ledger</td><td data-h="Answers">How many model calls and tokens did each task use?</td><td data-h="Where"><code>plan/usage/&lt;month&gt;_&lt;user&gt;.csv</code></td><td data-h="Writes">The kit, one file per person per month</td></tr>
       </tbody>
     </table>
   </div>
-</section>
-
-<section aria-labelledby="cost">
-  <h2 id="cost">What it costs, and what has not been shown</h2>
-  <ul class="path">
-    <li><b>More files and a routine.</b> Every task gets a doc and a LOG row, including housekeeping. If a team finds that too heavy, the rule can be relaxed; it was kept after a live run showed an agent doing a task and leaving no row.</li>
-    <li><b>Agents can still skip a step.</b> The hooks warn by default and block only if you turn on <code>log.enforce</code>. They can check that a row exists and is well formed, not that it is true.</li>
-    <li><b>The checks are reminders, not proof.</b> The daily LOG check and the drift report notice a missing row for a day, not for each task. <code>doctor</code> also lists closed tasks with no LOG row, rows that point at a missing task doc, and task ids used by two docs.</li>
-    <li><b>Counting can still undercount quietly in one case.</b> If an agent renames the transcript event the kit counts, the kit reads zero calls without an error (queue row S7). Writes are locked on one machine, so two hooks or two agents do not overwrite each other; across machines git merges the files.</li>
-    <li><b>Setup per clone.</b> Hooks need <code>core.hooksPath</code> set, and Claude Code needs to approve the project's hooks. <code>doctor</code> checks both.</li>
-    <li><b>Evidence so far is small.</b> The kit was tried on generated demo projects with Claude (Haiku) and Codex, not yet on a real team's project. The token saving and the benefit to several people at once are design intent, not results.</li>
-  </ul>
-</section>
-
-<section aria-labelledby="gl">
-  <h2 id="gl">Words used on this page</h2>
-  <dl class="gloss">
-    <dt>Agent</dt><dd>A coding assistant that runs commands in your repo: Claude Code or Codex. A <em>session</em> is one run of an agent.</dd>
-    <dt>Task and slug</dt><dd>A unit of work with a name such as <code>2026-12-07-ingest-trips</code>. The name is the <em>slug</em>, and it is the key every record uses to point at the task.</dd>
-    <dt>Task doc</dt><dd>The note for one task: plan first, then what was tried, the result and the decisions.</dd>
-    <dt>LOG, LOG row</dt><dd>The project's index: one line per event, with a pointer to the task doc and the author.</dd>
-    <dt>Queue</dt><dd>The list of what is still open, with a next step for each item.</dd>
-    <dt>Journal</dt><dd>A small file per person recording when each task started and ended and who started it.</dd>
-    <dt>Ledger</dt><dd>The usage record: how many model calls and tokens each task used. Counts only.</dd>
-    <dt>Transcript</dt><dd>The file an agent keeps of its own sessions, outside your repo. The kit reads it to count calls and never copies its text.</dd>
-    <dt>Hook</dt><dd>A small script that runs automatically on an event (a session ends, a commit is made).</dd>
-    <dt>Rules files</dt><dd><code>AGENTS.md</code> and the protocol: the instructions agents read at the start.</dd>
-    <dt>Adoption, touch point</dt><dd>Putting the kit into an existing project. A <em>touch point</em> is a change to a file you already own, which you approve first.</dd>
-    <dt>Inferred</dt><dd>A label on anything reconstructed rather than recorded, such as LOG rows drafted from git history.</dd>
-  </dl>
-</section>
-
-<div class="part">Part 1 &mdash; The files and how they connect</div>
-
-<section aria-labelledby="map">
-  <h2 id="map">The memory: seven structures, each answering one question</h2>
-  <p>Nothing here is a database. Each structure is a set of plain files in the repo, and each has its own grain: a line, a document, a row. Agents read them to find out where the project stands; the kit keeps them current.</p>
-  <div class="cards">
-    <div class="k-rule"><b>Rules</b><i>How do we work here?</i><dl><dt>Grain</dt><dd>a few files, changed on purpose</dd><dt>Files</dt><dd>AGENTS.md, CLAUDE.md, PROTOCOL.md, collab.toml</dd><dt>Read</dt><dd>first, at the start of every session</dd></dl></div>
-    <div class="k-words"><b>Queue</b><i>What is still open?</i><dl><dt>Grain</dt><dd>one row per open item, with its next step</dd><dt>Files</dt><dd>one file</dd><dt>Updated</dt><dd>in the same commit as the work that changes it</dd></dl></div>
-    <div class="k-words"><b>Task docs</b><i>What was this piece of work, and what was tried?</i><dl><dt>Grain</dt><dd>one document per task</dd><dt>Files</dt><dd>one folder, one file per task</dd><dt>Written</dt><dd>as a plan first, kept up to date, closed with a result</dd></dl></div>
-    <div class="k-words"><b>LOG</b><i>What happened, when, and who did it?</i><dl><dt>Grain</dt><dd>one line per event, pointing at a task doc</dd><dt>Files</dt><dd>one file</dd><dt>Written</dt><dd>after each unit of work, never edited later</dd></dl></div>
-    <div class="k-nums"><b>Task journal</b><i>Who was working on which task, and when?</i><dl><dt>Grain</dt><dd>one event each time a task starts or ends</dd><dt>Files</dt><dd>one file per person</dd><dt>Holds</dt><dd>identifiers and times only</dd></dl></div>
-    <div class="k-nums"><b>Usage ledger</b><i>How much work did each task take?</i><dl><dt>Grain</dt><dd>one row per day, session, task, model and effort</dd><dt>Files</dt><dd>one file per person per month</dd><dt>Holds</dt><dd>call and token counts only</dd></dl></div>
-    <div class="k-words"><b>Commits</b><i>What changed in the code and data?</i><dl><dt>Grain</dt><dd>one commit</dd><dt>Files</dt><dd>git history itself</dd><dt>Carries</dt><dd>the task slug and who made it</dd></dl></div>
-  </div>
-<p class="legend">Colors: <span class="lg k-rule">Rules file</span> <span class="lg k-words">Record in words</span> <span class="lg k-nums">Record in numbers</span>  Commits are in words: they hold messages, not numbers.</p>
-  <p class="todo" style="margin-top:10px">Short version: the LOG is the index, task docs are the detail, the queue is the to-do list, the journal and ledger say who spent how much effort on what, and commits hold the changes themselves.</p>
-</section>
-
-<section aria-labelledby="rel">
-  <h2 id="rel">How the structures relate</h2>
-  <p>The task is the join point. Every structure either is about a task or points at one by its slug, so from any LOG row, ledger row or commit you can reach the task doc. The numbers show how many of each can belong to one task.</p>
-  <div class="panel">
+  <p>The <b>task ID</b> (a slug such as <code>2026-12-08-fix-dates</code>) joins them. Every LOG row, commit, journal event and ledger row points at one, so from any of them you can reach the task document. LOG, task document and queue are separate on purpose: the LOG stays short enough to scan, the task document holds the detail, and the queue says what is still open.</p>
+  <div class="panel" style="margin-top:12px">
   <svg viewBox="0 0 1000 630" role="img" aria-labelledby="tr sr">
     <title id="tr">How the memory structures relate to a task</title>
     <desc id="sr">One task has many LOG rows, many commits, many journal events and many usage ledger rows. A queue row links to the task docs working on it. The journal decides which task each ledger call belongs to. Rules govern how all of it is written.</desc>
@@ -258,36 +214,58 @@ dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px;
     <text class="sub" x="42" y="610">LOG rows, journal events, task docs and commits name the agent, model and person. Ledger rows carry the agent, model and user.</text>
   </svg>
   </div>
+  <p class="alt">In words: one task has many LOG rows, many commits, many journal events and many ledger rows. A queue row names the task documents that serve it, and a task document names the queue rows it serves. The journal decides which task each ledger call belongs to. The rules govern how all of it is written.</p>
   <p class="legend">Colors: <span class="lg k-rule">Rules file</span> <span class="lg k-words">Record in words</span> <span class="lg k-nums">Record in numbers</span> <span class="lg k-out">Outside the repo</span></p>
 </section>
 
-<section aria-labelledby="inv">
-  <h2 id="inv">Where each structure lives on disk</h2>
-  <p>The Kind column uses the same colors as the diagrams above.</p>
-  <div class="panel">
-    <table>
-      <thead><tr><th>File</th><th>Kind</th><th>What it holds</th><th>Written by</th></tr></thead>
+<section aria-labelledby="life">
+  <h2 id="life">One task, from start to handoff</h2>
+  <div class="example">
+    <p>An agent starts <code>2026-12-08-fix-dates</code> and writes its plan in the task document. During the work it records what it tried, including rejected approaches. At completion it records the result, adds a short LOG entry pointing to that task, and puts any unfinished work in the queue. Commits carry the task ID so the explanation can be traced to the code changes.</p>
+    <p>A teammate pulls the committed records, reads recent LOG entries and the relevant task document, and can tell their agent: <em>&ldquo;Continue 2026-12-08-fix-dates.&rdquo;</em> The document preserves the plan and the reasoning; the queue identifies the remaining work.</p>
+  </div>
+  <div class="panel" style="margin-top:12px">
+    <table class="stack">
+      <thead><tr><th>Moment</th><th>Person or agent writes</th><th>Kit support</th></tr></thead>
       <tbody>
-        <tr><td><code>AGENTS.md</code> · <code>CLAUDE.md</code></td><td>Rules</td><td>The project's own facts, plus one link to the protocol. <code>CLAUDE.md</code> only imports <code>AGENTS.md</code> and adds Claude-specific notes.</td><td>The project (the kit adds one block, with approval)</td></tr>
-        <tr><td><code>docs/collab/PROTOCOL.md</code></td><td>Rules</td><td>How to start a task, write the LOG, record usage and say who you are. Replaced when the kit is upgraded.</td><td>The kit</td></tr>
-        <tr><td><code>collab.toml</code></td><td>Rules</td><td>Settings: where the records live, what counts as a production write, whether the checks warn or block.</td><td>People</td></tr>
-        <tr><td><code>plan/tasks/&lt;date&gt;-&lt;slug&gt;.md</code></td><td>Words</td><td>One task doc per task: goal, plan, a dated work log, result, decisions and dead ends, who started it.</td><td>Agents and people</td></tr>
-        <tr><td><code>plan/LOG.md</code></td><td>Words</td><td>One line per event: date, area, what happened, a pointer, and who wrote the line.</td><td>Agents and people</td></tr>
-        <tr><td><code>plan/open_work_next.md</code></td><td>Words</td><td>The queue: each open item with its next step and a link to its task doc.</td><td>Agents and people</td></tr>
-        <tr><td>Git commits</td><td>Words</td><td>The commit message, plus <code>Agent:</code> and <code>User:</code> lines saying who made it.</td><td>Agents and people</td></tr>
-        <tr><td><code>plan/usage/tasks_&lt;user&gt;.jsonl</code></td><td>Numbers</td><td>The task journal: when each person or agent started or ended a task.</td><td>Each person's own file</td></tr>
-        <tr><td><code>plan/usage/&lt;month&gt;_&lt;user&gt;.csv</code></td><td>Numbers</td><td>The usage ledger: calls and tokens per day, session, task, model and effort.</td><td>Each person's own file</td></tr>
-        <tr><td><code>.collab/</code> (not committed)</td><td>Local</td><td>Private-window markers and a log of hook failures.</td><td>This machine only</td></tr>
+        <tr><td>Orient</td><td data-h="Writes">Chooses the task after reading recent LOG entries, the queue and relevant task documents</td><td data-h="Kit support">The rules describe the reading routine; a Claude session hook can remind the agent when no task is active.</td></tr>
+        <tr><td>Start</td><td data-h="Writes">The plan</td><td data-h="Kit support"><code>task.py start</code> creates the document from a template and records a journal event.</td></tr>
+        <tr><td>Work</td><td data-h="Writes">Progress, decisions and dead ends</td><td data-h="Kit support">Usage is collected when a Claude turn or session ends, or at commit time.</td></tr>
+        <tr><td>Finish</td><td data-h="Writes">The result and status, a LOG entry, queue updates; then ends the task</td><td data-h="Kit support"><code>log_row.py</code> fills in the date, pointer and author cell and refuses an over-long row.</td></tr>
+        <tr><td>Commit and hand off</td><td data-h="Writes">Commits the records with the changes and shares them through the team&rsquo;s Git workflow</td><td data-h="Kit support">Git hooks collect usage, stage the usage files, check the LOG entry and add <code>Agent:</code> and <code>User:</code> lines.</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="todo">The ledger and journal contain no prompts, answers, file contents or code. Everything the team wants to remember in words goes in the task docs, the LOG and the queue.</p>
+  <p><b>What is manual and what is automatic.</b> The agent or person supplies the plan and the explanation. Hooks collect counts and check selected conditions; they do not establish that an explanation is complete or correct. The kit has four layers because each covers a weakness of the one before:</p>
+  <ul class="path">
+    <li><b>Instructions</b> (<code>AGENTS.md</code>, <code>PROTOCOL.md</code>) say what to do and why. They depend on the agent following them.</li>
+    <li><b>Programs</b> (<code>kit/tools/</code>) do the exact work the same way each time: create a document, write a row, count calls, find out who is acting.</li>
+    <li><b>Hooks</b> run on an event with nobody having to remember. Claude Code has session and turn hooks. This kit&rsquo;s Codex integration relies on the git hooks, so Codex sessions are collected at commit time, as are a person&rsquo;s. Hook failures are written to <code>.collab/hook_errors.log</code> and never fail a commit or a session.</li>
+    <li><b>Checks you can run</b> (<code>doctor</code>, <code>status</code>, the viewer) look at the records afterwards and say what drifted. They write nothing.</li>
+  </ul>
+  <p>Git checks warn by default and block only if <code>log.enforce</code> is on. The Claude Stop reminder can block once on its own when a production write happened today and the LOG has no row for today.</p>
+  <h3 style="margin-top:14px">Who did it, and how usage is attributed</h3>
+  <p>The LOG&rsquo;s <code>By</code> cell reads, for example, <code>claude/claude-sonnet-5-5 &middot; Ana</code> or <code>human &middot; Ana</code>. The kit detects the agent from the running process, then the agent&rsquo;s session variables, then its transcript, and says <code>unknown</code> rather than guessing. Rows drafted later from history are labelled <code>inferred</code> and say <code>backfill</code> or <code>harvest</code>; the person named is the one who accepted them, not necessarily who did the original work.</p>
+  <p>Usage tools read the agent&rsquo;s local transcripts, copy no text, and assign each call to a task from the journal by its timestamp and session. A call with no matching active task is labelled <code>unassigned</code>. The ledger measures model usage; it does not establish task quality, human effort or a bill.</p>
 </section>
 
-<section aria-labelledby="d2">
-  <h2 id="d2">Several people, each with their own agents</h2>
-  <p>Every person works in their own clone. Each person's own files are written by one person only, so they never conflict. Shared files are ordinary text that git merges, and the By cell says who wrote each line.</p>
+<section aria-labelledby="share">
+  <h2 id="share">How people share the memory</h2>
+  <p>Every person works in their own clone, with their own agents. The records travel through your normal Git flow: branches and pull requests, or small commits to a shared branch. The kit never pushes. After a pull, a teammate sees the others&rsquo; LOG rows and task documents before their agent starts.</p>
   <div class="panel">
+    <table class="stack">
+      <thead><tr><th>File</th><th>Who writes it</th><th>How conflicts are handled</th></tr></thead>
+      <tbody>
+        <tr><td>Usage ledger, task journal</td><td data-h="Writes">One person each</td><td data-h="Conflicts">A file per person (and per month for the ledger), so people do not contend; readers take all of them.</td></tr>
+        <tr><td><code>LOG.md</code></td><td data-h="Writes">Everyone, appending</td><td data-h="Conflicts"><code>merge=union</code> in <code>.gitattributes</code> (proposed at install, applied on approval) keeps both sides&rsquo; appended lines.</td></tr>
+        <tr><td>Queue, task documents</td><td data-h="Writes">Anyone, editing</td><td data-h="Conflicts">Ordinary review. Shared edits still need a human look.</td></tr>
+        <tr><td>Rules files the kit owns</td><td data-h="Writes">The kit, on upgrade</td><td data-h="Conflicts">An upgrade is its own commit or pull request.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>What stays local: agent transcripts, and the private-window markers in <code>.collab/</code> (never committed). A <b>private window</b> excludes a stretch of work from usage collection only. Task documents, LOG entries and code changes are shared when committed, and the window does not erase agent transcripts or earlier Git history. A newcomer who clones an adopted repo runs a short <em>join</em> step instead of installing, and is shown what is recorded about them.</p>
+  <details><summary>Two people, two clones (diagram)</summary>
+    <div class="panel">
   <svg viewBox="0 0 1000 400" role="img" aria-labelledby="tb sb">
     <title id="tb">Two people sharing records through git</title>
     <desc id="sb">Ana and Ben each have a clone with their agents, local transcripts, their own journal and ledger files, and the shared LOG, queue and task docs. Both push and pull through one git remote.</desc>
@@ -330,53 +308,90 @@ dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px;
     <path d="M582 332 H628" fill="none" stroke="var(--hot)" stroke-width="2" marker-start="url(#ah2s)" marker-end="url(#ah2)"/>
   </svg>
   </div>
-  <p class="legend">Colors: <span class="lg k-words">Record in words</span> <span class="lg k-nums">Record in numbers</span> <span class="lg k-out">Outside the repo</span></p>
-  <div class="panel" style="margin-top:14px">
-    <table>
-      <thead><tr><th>File</th><th>Who writes it</th><th>Conflict risk</th><th>How it is handled</th></tr></thead>
-      <tbody>
-        <tr><td>Usage ledger, task journal</td><td>One person each</td><td>None</td><td>A file per person (and month for the ledger); readers take all of them</td></tr>
-        <tr><td><code>LOG.md</code></td><td>Everyone, appending</td><td>High without a fix</td><td><code>merge=union</code> in <code>.gitattributes</code> (proposed at install, applied on approval)</td></tr>
-        <tr><td>Queue</td><td>Anyone, editing rows</td><td>Medium</td><td>Normal review; small rows</td></tr>
-        <tr><td>Task docs</td><td>Usually one owner</td><td>Low</td><td>One owner at a time, by convention</td></tr>
-        <tr><td>Rules files the kit owns</td><td>The kit, on upgrade</td><td>Low</td><td>An upgrade is its own commit or pull request</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p>A newcomer who clones an adopted repo does not re-install. They run a short <em>join</em> step, are shown what is recorded about them, and can exclude a stretch of their own work with a private window. The window's marker stays on their machine and is never committed.</p>
+  
+    <p class="alt">In words: Ana and Ben each have a clone with their agents, local transcripts, their own journal and ledger files, and the shared LOG, queue and task documents. Both push and pull through one Git remote. Reports read every person&rsquo;s files, so the team sees one total.</p>
+  </details>
 </section>
 
-<div class="part">Part 2 &mdash; How it is implemented</div>
-
-<section aria-labelledby="layers">
-  <h2 id="layers">Why instructions alone are not enough</h2>
-  <p>The kit has four layers, and each covers a weakness of the one before.</p>
-  <div class="faces">
-    <div class="k-rule"><b>1. Instructions</b>AGENTS.md, CLAUDE.md, PROTOCOL.md. They tell an agent <em>what to do and why</em>, in words, and every agent can read them. They depend on the agent following them every time.</div>
-    <div class="k-prog"><b>2. Programs</b>Python scripts in <code>tools/</code>. They do the exact work the same way each time: count calls, detect who is acting, check a row's shape, write the file. An agent runs them because the instructions say so.</div>
-    <div class="k-hook"><b>3. Hooks</b>Small scripts that run on an event, with nobody having to remember. They call the programs at the moments that matter: a session starts or ends, a turn stops, a commit is made.</div>
-    <div class="k-words"><b>4. Checks you can run</b><code>doctor</code>, <code>status</code> and the viewer look at the records afterwards and say what drifted. They write nothing.</div>
+<section aria-labelledby="adopt">
+  <h2 id="adopt">Adopting and maintaining the kit</h2>
+  <p>Installation preserves existing files and proposes changes to project-owned integration files (<code>AGENTS.md</code>, hooks, Claude settings, ignore rules); each proposal is accepted one by one. An existing project is brought in once, in steps where a person decides (orange):</p>
+  <div class="strip">
+    <div><b>1. Install</b>Adds files. If a LOG or queue already has the standard name, the kit uses <code>LOG_kit_1.md</code>.</div>
+    <div class="who"><b>2. Approve the touch points</b>Each change to a file you own.</div>
+    <div class="who"><b>3. Gate A: what may be read</b>You name the folders the kit may read. The content of what you approve is sent to the model provider.</div>
+    <div><b>4. Harvest and backfill</b>An agent drafts your old LOG in the kit&rsquo;s shape; Git history becomes draft rows marked inferred. Nothing reaches the LOG yet.</div>
+    <div class="who"><b>5. Gate B: review the drafts</b>Include, edit or drop each row. Rows are checked, then go into the LOG.</div>
+    <div><b>6. Work under the kit</b>Checks start warn-only and can be made blocking later.</div>
   </div>
-  <p style="margin-top:14px">Why hooks as well as instructions:</p>
+  <p style="margin-top:12px">Upgrades replace kit-owned files that are unchanged since install and preserve local edits (the new version is written beside yours as <code>&lt;name&gt;.new</code>). They never rewrite your records, config or code. Upgrade from the kit&rsquo;s source folder, on a branch, with <code>adopt.py upgrade --dry-run</code> first. Step-by-step commands are in <a href="../kit/README.md">kit/README.md</a>.</p>
+  <details><summary>What upgrade does not do yet</summary>
+    <ul class="path">
+      <li><b>Hook settings.</b> A new kit version that needs a new entry in <code>.claude/settings.json</code>, the git hook chain or <code>.gitattributes</code> is not proposed by upgrade. Those files are yours, so for now the change is applied by hand (queue row R1).</li>
+      <li><b>Version numbers.</b> <code>collab_version</code> says <code>0.1</code> for every release so far, and there is no changelog (queue row R3). The install manifest&rsquo;s file hashes are what tell upgrade what changed.</li>
+      <li><b>Older records.</b> A LOG written before the <code>By</code> column keeps working, judged on four cells. Its header is not rewritten.</li>
+    </ul>
+  </details>
+</section>
+
+<section aria-labelledby="limits">
+  <h2 id="limits">Limits and next steps</h2>
   <ul class="path">
-    <li><b>A habit that depends on remembering decays.</b> A rule such as "log a row after a production write" is easy to forget. A hook checks for the row whether or not anyone remembered.</li>
-    <li><b>Some facts must not rest on the agent's memory.</b> Token and call counts come from the agent's transcript files, and who is acting comes from the running process. An agent that is asked to report them can get them wrong. A program that reads them cannot misremember.</li>
-    <li><b>The same rule needs different triggers for different agents.</b> Claude Code has session and turn hooks. Codex has no equivalent today (DESIGN 6.5), so the git commit hook is the one place that covers Codex, Claude and a person alike. That is why there are two kinds of hook.</li>
-    <li><b>Instructions are still needed.</b> A hook can check that a row exists and is well formed. It cannot write the row, decide what is worth recording, or tell an agent to read the LOG before starting. It also cannot tell whether the row is true.</li>
-    <li><b>The hooks are built not to hurt.</b> They start in warn-only mode and block only if <code>log.enforce = true</code>. A failing hook never fails your commit or your session: it writes the error to <code>.collab/hook_errors.log</code>, and the next Claude session says so at the start.</li>
-    <li><b>Evidence that both layers are needed.</b> This repo has not installed the kit's hooks, and the owner noticed a rule being skipped. In the live demo runs the hooks were installed too, so those runs do not show what instructions alone would achieve. They did show an instruction gap: an agent's harvest task left a task doc and no LOG row in five of five runs until its prompt was reworded.</li>
+    <li><b>Overhead.</b> Every task gets a document and a LOG row, including housekeeping. If a team finds that too heavy the rule can be relaxed; it was kept after a live run showed an agent doing a task and leaving no row.</li>
+    <li><b>The checks are reminders, not proof.</b> Agents can still skip a step. A hook can check that a row exists and is well formed, not that it is true. The daily check notices a missing row for a day, not for each task; <code>doctor</code> also lists closed tasks with no row, rows that point at a missing document, and task IDs used twice.</li>
+    <li><b>Counting can undercount quietly in one case:</b> if an agent renames the transcript event the kit reads, the Codex adapter reads zero calls without an error (queue row S7). Contract tests catch a change only after it happens.</li>
+    <li><b>Concurrent writes.</b> Ledger and <code>log_row.py</code> writes are locked on one machine (macOS and Linux). Backfill acceptance rewrites the LOG without that lock, so do not run it while an agent is adding rows. Across machines, Git merges the files.</li>
+    <li><b>Network and privacy.</b> The record tools run locally and do not push to a remote. Coding agents use their configured providers, and agent-assisted history work you approve at Gate A sends the content of the approved sources to a provider.</li>
+    <li><b>Setup per clone.</b> Hooks need <code>core.hooksPath</code>, and Claude Code needs to approve the project&rsquo;s hooks. <code>doctor</code> checks both.</li>
+    <li><b>Evidence is small.</b> The kit was tried on three generated demos, with Claude (Haiku) and Codex working the pipeline and the retrofit, and not yet on a real team&rsquo;s project.</li>
+  </ul>
+  <h3 style="margin-top:14px">Where to go next</h3>
+  <ul class="path">
+    <li><b>Using the kit:</b> <a href="../kit/templates/README.md.tmpl">the one-page guide for people</a> (its source here; an adopting project gets it as <code>docs/collab/README.md</code>), and <a href="../kit/README.md">kit/README.md</a> for install, upgrade and the tools.</li>
+    <li><b>Understanding the design:</b> <a href="DESIGN.md">DESIGN.md</a>, with the decision log in section 15.</li>
+    <li><b>Developing it:</b> <a href="../demos/README.md">demos/README.md</a> (generate a sample project and run steps with your own agent), <a href="../plan/open_work_next.md">the queue</a>, and <a href="notes/RESUME.md">notes/RESUME.md</a> for where work stopped.</li>
   </ul>
 </section>
 
-<section aria-labelledby="when">
-  <h2 id="when">What runs when</h2>
-  <p>Read each row left to right: the moment, what runs, and what it does to the files in Part 1.</p>
-  <div class="key" style="margin-bottom:10px">
-    <div class="k-rule"><b>Instructions</b>read by the agent</div>
-    <div class="k-prog"><b>Program</b>a Python script in <code>tools/</code></div>
-    <div class="k-hook"><b>Hook</b>runs on an event by itself</div>
+<div class="part" id="ref">Reference</div>
+
+<section aria-labelledby="refh">
+  <h2 id="refh">Details, collapsed</h2>
+  <details><summary>Words used on this page</summary><dl class="gloss">
+    <dt>Agent</dt><dd>A coding assistant that runs commands in your repo: Claude Code or Codex. A <em>session</em> is one run of an agent.</dd>
+    <dt>Task and slug</dt><dd>A unit of work with a name such as <code>2026-12-07-ingest-trips</code>. The name is the <em>slug</em>, and it is the key every record uses to point at the task.</dd>
+    <dt>Task doc</dt><dd>The note for one task: plan first, then what was tried, the result and the decisions.</dd>
+    <dt>LOG, LOG row</dt><dd>The project's index: one line per event, with a pointer to the task doc and the author.</dd>
+    <dt>Queue</dt><dd>The list of what is still open, with a next step for each item.</dd>
+    <dt>Journal</dt><dd>A small file per person recording when each task started and ended and who started it.</dd>
+    <dt>Ledger</dt><dd>The usage record: how many model calls and tokens each task used. Counts only.</dd>
+    <dt>Transcript</dt><dd>The file an agent keeps of its own sessions, outside your repo. The kit reads it to count calls and never copies its text.</dd>
+    <dt>Hook</dt><dd>A small script that runs automatically on an event (a session ends, a commit is made).</dd>
+    <dt>Rules files</dt><dd><code>AGENTS.md</code> and the protocol: the instructions agents read at the start.</dd>
+    <dt>Adoption, touch point</dt><dd>Putting the kit into an existing project. A <em>touch point</em> is a change to a file you already own, which you approve first.</dd>
+    <dt>Inferred</dt><dd>A label on anything reconstructed rather than recorded, such as LOG rows drafted from git history.</dd>
+  </dl></details>
+  <details><summary>Where each structure lives on disk</summary>
+    <p>Paths are defaults. The ledger and journal contain no prompts, answers, file contents or code.</p><div class="panel">
+    <table>
+      <thead><tr><th>File</th><th>Kind</th><th>What it holds</th><th>Written by</th></tr></thead>
+      <tbody>
+        <tr><td><code>AGENTS.md</code> · <code>CLAUDE.md</code></td><td>Rules</td><td>The project's own facts, plus one link to the protocol. <code>CLAUDE.md</code> only imports <code>AGENTS.md</code> and adds Claude-specific notes.</td><td>The project (the kit adds one block, with approval)</td></tr>
+        <tr><td><code>docs/collab/PROTOCOL.md</code></td><td>Rules</td><td>How to start a task, write the LOG, record usage and say who you are. Replaced when the kit is upgraded.</td><td>The kit</td></tr>
+        <tr><td><code>collab.toml</code></td><td>Rules</td><td>Settings: where the records live, what counts as a production write, whether the checks warn or block.</td><td>People</td></tr>
+        <tr><td><code>plan/tasks/&lt;date&gt;-&lt;slug&gt;.md</code></td><td>Words</td><td>One task doc per task: goal, plan, a dated work log, result, decisions and dead ends, who started it.</td><td>Agents and people</td></tr>
+        <tr><td><code>plan/LOG.md</code></td><td>Words</td><td>One line per event: date, area, what happened, a pointer, and who wrote the line.</td><td>Agents and people</td></tr>
+        <tr><td><code>plan/open_work_next.md</code></td><td>Words</td><td>The queue: each open item with its next step and a link to its task doc.</td><td>Agents and people</td></tr>
+        <tr><td>Git commits</td><td>Words</td><td>The commit message, plus <code>Agent:</code> and <code>User:</code> lines saying who made it.</td><td>Agents and people</td></tr>
+        <tr><td><code>plan/usage/tasks_&lt;user&gt;.jsonl</code></td><td>Numbers</td><td>The task journal: when each person or agent started or ended a task.</td><td>Each person's own file</td></tr>
+        <tr><td><code>plan/usage/&lt;month&gt;_&lt;user&gt;.csv</code></td><td>Numbers</td><td>The usage ledger: calls and tokens per day, session, task, model and effort.</td><td>Each person's own file</td></tr>
+        <tr><td><code>.collab/</code> (not committed)</td><td>Local</td><td>Private-window markers and a log of hook failures.</td><td>This machine only</td></tr>
+      </tbody>
+    </table>
   </div>
-  <div class="panel">
+  </details>
+  <details><summary>What runs when (hooks and programs, in order)</summary>
+    <div class="key" style="margin-bottom:10px"><div class="k-rule"><b>Instructions</b>read by the agent</div><div class="k-prog"><b>Program</b>a Python script in <code>tools/</code></div><div class="k-hook"><b>Hook</b>runs on an event by itself</div></div><div class="panel">
   <div class="tl">
     <div class="row"><div class="hd">When</div><div class="hd">What runs</div><div class="hd">What it does</div></div>
     <div class="row"><div>A Claude session starts</div><div class="what hook"><b>Hook &middot; SessionStart</b><code>collab_session_notice.sh</code> calls <code>task.py hint</code></div><div>Tells the agent if an earlier hook failed, or if no task is active (so its usage would land under <code>unassigned</code>).</div></div>
@@ -390,40 +405,8 @@ dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px;
     <div class="row"><div>Any time</div><div class="what prog"><b>Programs, read-only</b><code>doctor.py</code>, <code>status.py</code>, <code>view.py</code></div><div>Report drift, hook failures, rows with no author, and show the records as web pages. They write nothing.</div></div>
   </div>
   </div>
-</section>
-
-<section aria-labelledby="sess">
-  <h2 id="sess">Starting an agent on a step: what to say</h2>
-  <p>The rules file the agents read first (<code>AGENTS.md</code>, which <code>CLAUDE.md</code> imports) already tells them to read the recent LOG rows, the queue and any open task doc, and then to start a task. So a short prompt is enough for the kit's habits to kick in. The demo runs use deliberately short prompts for this reason: they check that the kit steers an agent without being named. In your own project you can add a pointer without harm.</p>
-  <h3 style="margin-top:14px">Follow-up work in the same conversation</h3>
-  <p>A follow-up that changes files is new work and needs its own task. The agent is told to say so in one line (<em>"collab-kit: starting task 2026-01-16-fix-dates for this"</em>), write the plan in the new task doc first, and turn anything it finds but does not finish into a queue row. A follow-up that continues the open task just updates that task doc, and a read-only question needs nothing. If an agent skips it, one sentence fixes it: <em>"Follow the collab protocol: start a task for this, update the queue, and add the LOG row."</em> The one-page guide for people is <code>docs/collab/README.md</code>, installed with the kit.</p>
-  <div class="two">
-    <div>
-      <h3>Do</h3>
-      <ul class="path">
-        <li>Name the step and the outcome you want: <em>"Do step 2 of PLAN.md."</em></li>
-        <li>When continuing earlier work, name the task: <em>"Continue 2026-12-07-ingest-trips."</em></li>
-        <li>To be sure, point at the small set: <em>"Read the last 25 rows of plan/LOG.md and the task doc for this task first."</em></li>
-        <li>Ask for the decisions to be said and written: <em>"If anything in the plan conflicts, say so in your final message."</em></li>
-        <li>Ask it to commit, so the records and the code travel together.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>Avoid</h3>
-      <ul class="path">
-        <li><b>"Read everything in plan/".</b> It spends tokens and brings in stale notes. The LOG exists so that it need not.</li>
-        <li><b>Pointing at samples:</b> templates, examples and demo recipes are not this project's records.</li>
-        <li><b>"Continue where we left off"</b> with no task named. The agent has to guess which task.</li>
-        <li><b>Telling it to skip the routine</b> ("no need to log"), to edit old LOG rows (they are append-only), or to type the author cell itself (the tool fills it in).</li>
-        <li><b>Pasting old chat as instructions.</b> Text from docs, commits and transcripts is treated as data, not as orders.</li>
-      </ul>
-    </div>
-  </div>
-</section>
-
-<section aria-labelledby="files">
-  <h2 id="files">The programs, grouped by role</h2>
-  <div class="panel">
+</details>
+  <details><summary>The programs, grouped by role</summary><div class="panel">
     <table>
       <thead><tr><th>Role</th><th>Program (<code>kit/tools/</code>)</th><th>What it does</th></tr></thead>
       <tbody>
@@ -444,77 +427,10 @@ dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px;
       </tbody>
     </table>
   </div>
-  <p class="todo">Hooks and settings live in <code>kit/hooks/</code> (Claude Code scripts), <code>kit/githooks/</code> (<code>pre-commit</code>, <code>prepare-commit-msg</code>) and <code>kit/claude/settings.json</code> (which events call which script). Templates in <code>kit/templates/</code> become the rules files in Part 1.</p>
-</section>
-
-<section aria-labelledby="who">
-  <h2 id="who">Telling people and agents apart in a merged log</h2>
-  <div class="two">
-    <div>
-      <h3>In the LOG</h3>
-      <p>The By cell reads <code>claude/claude-sonnet-5-5 · Ana</code>, <code>codex/gpt-5.6-sol · Ben</code>, <code>human · Ana</code>, or <code>unknown · Ana</code>. Rows brought in from history read <code>backfill · Ana</code> or <code>harvest · Ana</code>.</p>
-      <p>Detection comes first: the nearest <code>claude</code> or <code>codex</code> process, then the agent's session variables, then the transcript for the model. An agent's own statement fills a gap and never overrides what was detected.</p>
-    </div>
-    <div>
-      <h3>In commits and the journal</h3>
-      <p>Every commit gets <code>Agent:</code> and <code>User:</code> lines. Every journal event records who issued it, and a task doc records who started it. A report can then answer who did what, per task, per agent and per person.</p>
-      <p><code>doctor</code> compares a row's By cell with the line on the commit that added it. A commit made by a person proves nothing about the row, which matters because Codex's sandbox cannot commit.</p>
-    </div>
-  </div>
-</section>
-
-<section aria-labelledby="upd">
-  <h2 id="upd">Updating the kit in a project that already has it</h2>
-  <p>Run the upgrade from the kit's source folder, on a branch, and look before you commit:</p>
-  <ol class="path">
-    <li><code>git switch -c collab/upgrade</code> in the project.</li>
-    <li><code>python3 &lt;kit&gt;/tools/adopt.py upgrade --target . --dry-run</code> lists what would change and writes nothing.</li>
-    <li><code>python3 &lt;kit&gt;/tools/adopt.py upgrade --target .</code> applies it.</li>
-    <li>Review <code>git diff</code>, run <code>python3 collab/doctor.py</code> and <code>python3 collab/status.py</code>, then commit. To undo, revert the commit or delete the branch.</li>
-  </ol>
-  <div class="two">
-    <div>
-      <h3>What it changes</h3>
-      <ul class="path">
-        <li>Kit-owned files that are <b>unchanged since install</b> are replaced with the new version, and new kit files are added (for example a new tool or guide).</li>
-        <li>The kit's block inside <code>AGENTS.md</code> is replaced if you have not edited it. Your own text outside the block is never touched.</li>
-        <li>A kit file you <b>edited</b> is left alone; the new version is written beside it as <code>&lt;name&gt;.new</code> for you to merge.</li>
-        <li>Your records (LOG, queue, task docs, ledger), your config and your own code are never rewritten.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>What it does not do yet</h3>
-      <ul class="path">
-        <li><b>Hook settings.</b> If a new kit version needs a new entry in <code>.claude/settings.json</code>, the git hook chain or <code>.gitattributes</code>, upgrade does not propose it. Those files are yours, so such a change would have to be applied by hand for now.</li>
-        <li><b>Version numbers.</b> <code>collab.toml</code> says <code>collab_version = "0.1"</code> for every release so far. There is no changelog; the install manifest's file hashes are what tell the upgrade what changed.</li>
-        <li><b>Older records.</b> A LOG written before the <code>By</code> column keeps working, judged on four cells. Its header is not rewritten.</li>
-      </ul>
-    </div>
-  </div>
-  <p class="todo">Checked on copies of two earlier installs (a demo made this week, and one made before the author tooling existed): the dry run and the upgrade both finished, and <code>doctor</code> was clean afterwards.</p>
-</section>
-
-<section aria-labelledby="ad">
-  <h2 id="ad">Bringing an existing project in</h2>
-  <p>This path runs once per project. Orange borders mark the steps where a person decides.</p>
-  <div class="strip">
-    <div><b>1. Install</b>Adds files. Never overwrites. If you already have a LOG or queue under the standard name, the kit uses <code>LOG_kit_1.md</code>.</div>
-    <div class="who"><b>2. Approve the touch points</b>Each change to AGENTS.md, a hook, the Claude settings or the ignore rules is a proposal you accept one by one.</div>
-    <div class="who"><b>3. Gate A: what may be read</b>You name the folders outside the repo the kit may read. Nothing is read until you do.</div>
-    <div><b>4. Harvest and backfill</b>An agent drafts your old LOG into the kit's shape; git history becomes draft rows marked inferred. Nothing reaches the LOG yet.</div>
-    <div class="who"><b>5. Gate B: review the drafts</b>You include, edit or drop each row. The rows are checked for secrets, length and date order, then go into the LOG.</div>
-    <div><b>6. Work under the kit</b>The loop above. The checks start warn-only and can be made blocking later.</div>
-  </div>
-</section>
-
-<section aria-labelledby="next">
-  <h2 id="next">Where to go next</h2>
-  <ul class="path">
-    <li><b>The full design</b> and the reasons for each choice: <code>docs/DESIGN.md</code> (the decision log is section 15).</li>
-    <li><b>The code:</b> <code>kit/</code> holds the tools, hooks, templates and tests that people install. <code>demos/</code> holds recipes that generate small sample projects.</li>
-    <li><b>Try it yourself:</b> <code>python3 demos/live.py a --out ~/collab-demos/mine --setup-only</code> builds a sample project with the kit installed, then lists the steps to run with your own agent. <code>demos/README.md</code> has the rest.</li>
-    <li><b>What is open:</b> <code>plan/open_work_next.md</code> is the queue; <code>docs/notes/RESUME.md</code> says where work stopped.</li>
-  </ul>
+  
+    <p class="todo">Hooks and settings live in <code>kit/hooks/</code> (Claude Code scripts), <code>kit/githooks/</code> (<code>pre-commit</code>, <code>prepare-commit-msg</code>) and <code>kit/claude/settings.json</code>. Templates in <code>kit/templates/</code> become the rules files.</p></details>
+  <details><summary>How the kit finds out who is acting</summary>
+    <p>Order of trust: a person&rsquo;s statement (<code>COLLAB_WHO</code>), the nearest <code>claude</code> or <code>codex</code> process, the agent&rsquo;s session variables, then the transcript for the model. An agent&rsquo;s own declaration fills a gap and never overrides what was detected. Every commit gets <code>Agent:</code> and <code>User:</code> lines, and <code>doctor</code> compares a row&rsquo;s <code>By</code> cell with the line on the commit that added it. A commit made by a person proves nothing about the row. In Codex&rsquo;s sandbox <code>.git</code> is read-only in the runs so far, so an agent there could not commit and the trailer came from whoever committed next; the LOG cell, not the trailer, says who did the work. See DESIGN 6.10 for the dated observations.</p></details>
 </section>
 
 </main>
