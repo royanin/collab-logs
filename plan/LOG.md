@@ -71,3 +71,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-07 | `kit` | Follow-up work rule (AGENTS block, PROTOCOL 3a) and a people guide, PEOPLE.md; upgrade tried on two older installs | task:2026-12-02-build-backlog |
 | 2026-12-07 | `kit` | Wrote down the follow-up nudge, upgrade touch points, versioning and live-observation items as queue rows R1 to R4 and a task doc | task:2026-12-07-followup-and-upgrade |
 | 2026-12-08 | `kit` | Origin project no longer named in the repo; follow-up task revised (instruction text and a followup setting, no per-prompt hook; one page for people) | task:2026-12-07-followup-and-upgrade |
+| 2026-12-08 | `kit` | Demos stay in the repo; the people page is the quickstart, tied to the README and installed in both flows; discoverability and consistency test planned | task:2026-12-07-followup-and-upgrade |
