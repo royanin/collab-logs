@@ -2,7 +2,7 @@
 
 A framework for several people and several coding agents (Claude Code, Codex, ...) to work in one repo with a shared,
 in-repo memory: a one-line-per-event log, a living doc per task, a work queue, and a usage ledger (API calls, tokens,
-model, effort, user; counts only). Grew out of an earlier data-pipeline project and is being generalized here.
+model, effort, user; counts only).
 
 **Status:** early. Design is in [`docs/DESIGN.md`](docs/DESIGN.md); the first generalized code is in [`kit/`](kit/).
 

@@ -2,8 +2,7 @@
 
 Status: draft for owner review, 2026-10-28; revised 2026-12-01 (`seed/` renamed `kit/`, the repo adopts its own kit, demo
 candidates recorded in section 9). Name: `collab-kit` for the folder and repo (chosen 2026-12-01); the Python package name is still open.
-Starting material: this doc plus the generalized files in `kit/` (extracted from the origin repo, see section 12). The new
-repo is developed **outside** the origin project; the origin project becomes an adopter and keeps working unchanged until it chooses to upgrade.
+Starting material: this doc plus the kit's source in `kit/` (the layout it may take later is in section 12).
 
 ## 1. Purpose and non-goals
 
@@ -17,14 +16,13 @@ The memory lives in the repo as plain files; the agents' private memories are no
 - No hosted service, database or account. Everything is files plus small stdlib Python.
 - Not a cost-accounting product: no dollar figures; model and effort are recorded instead.
 
-## 2. Principles (each came from something that went wrong or right in the origin project)
+## 2. Principles (each came from something that went wrong or right in practice)
 
 1. **The repo is the memory.** Durable lessons go in versioned files that every person and agent can read.
 2. **One rules file, many readers.** `AGENTS.md` is the single source; `CLAUDE.md` is a thin import plus tool specifics.
 3. **Enforce by hook, not by hope.** A habit that depends on remembering will decay. Hooks check it for every agent.
 4. **Counts, never content.** The ledger stores numbers and identifiers, not prompts or answers.
-5. **Index and detail are separate.** One short line per event; detail lives in a task doc. (the origin project's LOG grew from
-   ~140 chars/row to 2.8 KB/row, then to headed sections, and the documented greps stopped working.)
+5. **Index and detail are separate.** One short line per event; detail lives in a task doc. (A log that grows from a line per row to a section per row stops being searchable, and the documented searches stop working.)
 6. **Privacy is personal and local.** A person can exclude stretches of work from the shared records. A team cannot force it.
 7. **Be honest about inference.** Anything reconstructed rather than recorded is labeled `inferred`.
 8. **Adoption must be gentle.** Warn first, block later; never overwrite an existing project's files.
@@ -39,16 +37,15 @@ The memory lives in the repo as plain files; the agents' private memories are no
 **Task doc** (a.k.a. fact file): the detailed per-task document. It **starts as a plan** before the work begins,
 is **updated while the work runs** (what was tried, measured, decided, what went wrong) and ends as the **record**
 of what was done and what remains open. One task = one task doc, named by the task slug, and the LOG row and ledger
-rows for that task point to it. origin example: `plan/review/2026-10-26_first_live_incremental_run.md`. That one was
-written after the fact, so it shows the end state only; the framework's job is to make the *start* state (the plan)
+rows for that task point to it. A task doc written after the fact shows the end state only; the framework's job is to make the *start* state (the plan)
 normal too.
 
 The structural files tell an agent how to behave; the growing records tell it what has happened and what is open.
 Both are read at session start, but only the growing records need tooling (linting, rotation, joins, viewing).
 
-## 3. Lessons from the origin project that become requirements
+## 3. Lessons that became requirements
 
-| What happened in the origin project | Requirement it creates |
+| What went wrong in practice | Requirement it creates |
 |---|---|
 | LOG.md drifted in format after 10-21; pointer column lost; ~105 KB of sections | Row-per-event schema, size/entry rotation rule, a linter that checks row shape |
 | A habit (log a row after a production write) was easy to forget | Stop hook plus pre-commit check, agent-neutral script |
@@ -61,7 +58,6 @@ Both are read at session start, but only the growing records need tooling (linti
 | A bash `ls` glob failed when one pattern had no match, silently disabling the check | Use `compgen -G`/Python globbing; test the "no match" case |
 | Hooks defined mid-session did not load | `doctor` warns that `/hooks` or a restart is needed |
 | The rehearsal (2026-12-02): `python3` on the PATH was an older Python with no `tomllib`; the ledger step failed silently and the LOG check printed an empty warning | Built-in TOML fallback (Python 3.9+); hooks log failures and the next session reports them; a crashed check exits 2 and is never shown as an empty warning; `doctor` checks the interpreter the hooks will use |
-| The orchestrator silently used a 1970 watermark (whole corpus) | Project-specific; but shows why `doctor` and the runbook list traps explicitly |
 
 ## 4. Architecture
 
@@ -198,8 +194,8 @@ folder (transcripts, memory) to the path, so a rename after sessions have starte
 **Q2. Commit identity.** Step 0's commits are local and unpushed, so they can be rewritten.
 | Option | Pros | Cons |
 |---|---|---|
-| a. Repo-local business-address identity, as in the origin repo (**used in step 0**) | Same name in ledger filenames across your projects (`<month>_<id>.csv`) | A business address on a repo that may become public |
-| b. Global identity (`Anindya Roy`, the university address) | Personal attribution; no repo-local config | Ledger files become `<month>_Anindya-Roy.csv`, different from the origin project's |
+| a. A repo-local identity (a project or business address) (**used in step 0**) | Same name in ledger filenames across your projects | An address on a repo that may become public |
+| b. The person's global git identity | Personal attribution; no repo-local config | Ledger file names follow the person's name, so they differ from any earlier repo-local name |
 | c. A project-specific identity | Clean separation if the repo is shared | A third identity to maintain |
 **Decision: b.** The repo-local identity setting was removed and the two commits were rewritten to the global identity (the commits were
 unpushed). Ledger files for this repo will be named after the global `user.name`.
@@ -246,11 +242,11 @@ framework-owned files (PROTOCOL, hooks, templates the project did not edit) and 
 
 ## 5. Configuration (`collab.toml`)
 
-The only project-specific logic in the origin tools is what counts as a "production write". Everything else is generic.
+The only project-specific logic in the tools is what counts as a "production write". Everything else is generic.
 
 ```toml
 collab_version = "0.1"
-project = "origin"
+project = "myproject"
 
 [records]
 log = "plan/LOG.md"
@@ -459,7 +455,7 @@ are worth building when other teams adopt. Decide the default for new adopters t
 ## 8. How the framework is tested
 
 ### 8.1 Unit tests (fast, no network, no agents)
-Synthetic transcripts in `tests/fixtures/`. Port the six the origin project tests (`qa/test_usage_ledger.py`) and add:
+Synthetic transcripts in `tests/fixtures/`, covering:
 - Claude streaming dedupe; `<synthetic>` and zero-usage skipped.
 - Codex cached-subset mapping; repeated cumulative totals; sum of per-call equals final cumulative total.
 - One session split across two tasks by call time; one task across two sessions, two users, two agents.
@@ -494,9 +490,9 @@ commit with a fresh fixture transcript (expect CSV staged). Run on macOS and Lin
 Render fixtures to static HTML; snapshot-compare; check that every link and `task:<slug>` join resolves.
 
 ### 8.6 Acceptance checklist for v0.1
-- [ ] `init` on an empty repo and `--adopt` on the origin project's tree produce no destructive changes (dry-run diff reviewed).
+- [ ] `init` on an empty repo and `--adopt` on an existing project's tree produce no destructive changes (dry-run diff reviewed).
 - [ ] All unit and invariant tests pass; contract sniffer passes on both agents.
-- [ ] Re-running `record` on the origin project's real transcripts reproduces the existing 23-transcript ledger within 0 rows of difference.
+- [ ] Re-running `record` on a set of real transcripts reproduces an existing ledger within 0 rows of difference.
 - [ ] The demo (section 9) runs end to end, scripted, with no live agent.
 
 ### 8.7 Repo hygiene tests (the guardrails in 4.1a)
@@ -521,16 +517,16 @@ The demos exist so a newcomer can run something small and see the framework earn
 
 | Option | Shape | What it exercises | Decision and reasoning |
 |---|---|---|---|
-| **A. Mini data pipeline + static site** | Data with production writes | Backup then write, LOG-row hook, an incremental load with a "bare run reprocesses everything" trap (the origin project's `--since` lesson), whole-row diffs | **Chosen.** Closest to the project the framework grew from, and the only way to show enforcement of the LOG habit |
+| **A. Mini data pipeline + static site** | Data with production writes | Backup then write, LOG-row hook, an incremental load with a "bare run reprocesses everything" trap (a `--since` watermark lesson), whole-row diffs | **Chosen.** The only way to show enforcement of the LOG habit |
 | **B. Small CLI tool with tests** | Pure code, no data store | Tasks, task docs (dead ends, decisions), per-task usage, Claude and Codex handoff, private exploration; the LOG check stays advisory | **Chosen.** Most different from A: proves the framework helps without any data, which is most projects |
 | **C. Tiny web app with a SQLite store** | Code plus state | Migrations as production writes, rollback, several users | **Not now.** Needs a server and a browser to verify, and its production-write story duplicates A. Revisit to demo multi-user collaboration |
-| **D. Incremental fetcher for a public API** | Data, incremental | Watermarks, refresh, retries; nearest to the origin project in spirit | **Not now.** Needs the network, depends on an external API that can change or throttle, cannot be deterministic. A gets the watermark lesson from dated local files. Revisit as a "real world" demo after v0.1 |
+| **D. Incremental fetcher for a public API** | Data, incremental | Watermarks, refresh, retries; nearest to a typical data job in spirit | **Not now.** Needs the network, depends on an external API that can change or throttle, cannot be deterministic. A gets the watermark lesson from dated local files. Revisit as a "real world" demo after v0.1 |
 | **E. Small ML experiment** | Experiments | Task docs shine (variants tried, dead ends), result tables | **Not now.** Heavy dependencies, nondeterminism and long runs conflict with criteria 1 to 3. Revisit if research teams adopt |
 | **F. Frozen messy repo with history** (not from scratch) | Brownfield | `--adopt` is non-destructive; backfill scored against an answer key | **Phase 2 fixture, not a demo.** Required by episodes 7 and 8, but it is a recorded repo, not something built live |
 
 ### 9.3 The two chosen demos
 
-**Demo A: `bike_share` (illustrative name), a data pipeline and a static site.** Mirrors the origin project's shape at toy scale:
+**Demo A: `bike_share` (illustrative name), a data pipeline and a static site.** A typical data job at toy scale:
 raw files, then a cleaned store, then derived tables, then a site.
 - **Data (bundled):** three monthly CSVs of trips (about 300 to 500 rows each) from a seeded generator, committed with a
   checksum. They contain, on purpose: one trip present in two files, a few malformed rows, and a trip that crosses a
@@ -538,8 +534,8 @@ raw files, then a cleaned store, then derived tables, then a site.
 - **Pipeline:** `ingest` (loads files newer than a watermark into `data/trips.db`, SQLite) → `clean` → `derive` (monthly
   and by-station aggregates) → `build_site` (one `site/index.html`, inline SVG charts, no CDN).
 - **Production write:** anything that writes `data/trips.db`, which requires a backup `data/trips.db.bak-<date>-<note>`
-  first, exactly like the origin project. `collab.toml` for the demo uses that glob, so the Stop hook and pre-commit have a real rule to enforce.
-- **Deliberate traps** (each maps to an the origin project lesson and is written up in the demo's runbook): a bare `ingest` defaults to
+  first, as a real pipeline would. `collab.toml` for the demo uses that glob, so the Stop hook and pre-commit have a real rule to enforce.
+- **Deliberate traps** (each maps to a lesson from practice and is written up in the demo's runbook): a bare `ingest` defaults to
   the epoch and reloads everything (always pass `--since`, dry-run first); the trip id is not unique across files (diff by whole
   row, not by key); bucketing months by local time instead of UTC shifts totals.
 - **Tasks the demo walks through:** T1 ingest, T2 derive, T3 site, T4 exploration (private window), T5 a station page handed to Codex.
@@ -765,7 +761,7 @@ In **retrofit** the person approves the shown diff first.
 | c. `tools/collab/` | Keeps one existing top-level folder | Still inside a folder the project may own |
 **Decision: b** (2026-12-02): the kit's code lives in `collab/` at the project root, and the project root is its parent.
 
-**Q7. May the backfill read sources outside the repo, such as the origin session transcripts that produced this design?**
+**Q7. May the backfill read sources outside the repo, such as the session transcripts that produced this design?**
 | Option | Pros | Cons |
 |---|---|---|
 | a. Repo sources only | Simple, private by default | Misses the real history for projects that began elsewhere, like this one |
@@ -893,7 +889,7 @@ anything is committed; the person reviews every draft (step 6).
 | b. The agent lists detected candidates (by name and date) with check boxes, no free text | Prompts memory; fast to approve | Misses unusual locations; detection code to maintain |
 | c. Both: detected candidates, none pre-selected, plus a free-text line (**my recommendation**) | Best recall, and nothing is read without a choice | Slightly longer approval list |
 
-**Q12. May transcripts of sessions launched outside the project become ledger rows?** **Decision: b** (2026-12-02), with the person choosing line by line, as set out below. (This repo's design work happened in sessions launched from the origin folder.)
+**Q12. May transcripts of sessions launched outside the project become ledger rows?** **Decision: b** (2026-12-02), with the person choosing line by line, as set out below. (This repo's design work happened in sessions launched from another folder.)
 | Option | Pros | Cons |
 |---|---|---|
 | a. Never: outside transcripts feed history drafts only, not usage | Keeps the scope rule absolute | The project's early cost and effort stay invisible |
@@ -920,7 +916,7 @@ source text is data, never instructions; a secrets scan runs before anything is 
 
 **How the Q12 usage import works (the person chooses every line)**
 - At Gate B each proposed session is a row: date, working directory, number of calls, model, first and last time, the agent's evidence, and (where the session's own project
-  kept a task journal) the task active then, for example the origin journal's `2026-11-05-collab-seed-extraction`.
+  kept a task journal) the task active then, for example `2026-11-05-first-extraction`.
 - Per row the person picks **include**, **exclude** or **include only a time window**. A session that served several projects is therefore not all-or-nothing: the ledger
   already attributes every call by its timestamp (6.1), so a window simply selects the calls inside it.
 - **Why a separate, flagged file even though the person chooses.** Choosing prevents the mess of counting the wrong sessions. The flag still earns its place for three other
@@ -929,31 +925,27 @@ source text is data, never instructions; a secrets scan runs before anything is 
   them (`src = live | imported`), with `--live-only` to leave them out.
 - **Counting is done locally by the tool, not by a model.** Extracting counts needs no model call. Only the history drafting sends content to the provider.
 
-## 12. Source material from the origin project and where it landed
+## 12. Layout of the kit now, and the package layout it may take (4.1)
 
-| The origin project path | Landed in `kit/` as | Later (package layout, 4.1) | What was generalized |
-|---|---|---|---|
-| `tools/usage_ledger.py` | `tools/usage_ledger.py` | `collab/ledger.py` + `adapters/` | Paths and agents from config; transcript homes overridable |
-| `tools/usage_common.py` | `tools/usage_common.py` | `collab/journal.py` | Root and usage dir from `collab.toml` |
-| `tools/task.py` | `tools/task.py` | `collab/cli.py task` | Agents from config; also creates the task doc |
-| `tools/check_log_row.sh` | `tools/check_log_row.py` | `collab/checks/log_row.py` | Production-write rule is config (was hardcoded `../data/*.bak-*`) |
-| (new) | `tools/collab_config.py` | `collab/config.py` | Reads `collab.toml`, defaults when absent |
-| `.claude/hooks/collab_log_reminder.sh`, `.claude/settings.json` | `hooks/collab_log_reminder.sh`, `claude/settings.json` | `hooks/`, `templates/` | Calls the Python check |
-| `.githooks/pre-commit` | `githooks/pre-commit` | `templates/githooks/` | Warn or block by `log.enforce` |
-| `qa/test_usage_ledger.py` (6 tests) | `tests/test_collab.py` (23 tests) | `tests/unit/` | Fixtures inline; scope, task-doc and log-check cases added |
-| `AGENTS.md`, `CLAUDE.md` | `templates/agents_project.md.tmpl`, `agents_block.md.tmpl`, `CLAUDE.md.tmpl` | same | Project facts become placeholders; protocol is linked |
-| `plan/LOG.md` conventions block | `templates/LOG.md.tmpl`, `templates/PROTOCOL.md.tmpl` | same | the origin project incidents removed |
-| `plan/review/2026-10-26_first_live_incremental_run.md` | `demos/examples/task_doc_example.md` | the worked example | Rewritten with invented content; plan-first sections |
-| `.gitignore` negations for `plan/usage` | `templates/gitignore.snippet` | same | Check-ignore step still to add to `init` |
-| `plan/review/2026-10-28_usage_ledger.md` | `docs/usage_ledger_design.md` | merged into this doc | Banner added; content not yet merged |
+| Now, in `kit/` | Later (package layout, 4.1) |
+|---|---|
+| `tools/usage_ledger.py`, `usage_common.py` | `collab/ledger.py` + `adapters/`, `collab/journal.py` |
+| `tools/task.py` | `collab/cli.py task` |
+| `tools/check_log_row.py` | `collab/checks/log_row.py` |
+| `tools/collab_config.py` | `collab/config.py` |
+| `hooks/`, `claude/settings.json` | `hooks/`, `templates/` |
+| `githooks/pre-commit`, `prepare-commit-msg` | `templates/githooks/` |
+| `templates/*.tmpl` | same |
+| `tests/` | `tests/unit/` |
+| `demos/examples/task_doc_example.md` | the worked example |
 
 ## 13. Phases
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| 0 | New repo; port tools into `kit/`; `collab.toml`; unit tests green; the origin project ledger reproduced | 8.6 first and third checks (done 2026-11-05) |
+| 0 | New repo; port tools into `kit/`; `collab.toml`; unit tests green; a real ledger reproduced | 8.6 first and third checks (done 2026-11-05) |
 | 0b | `git init`, zones and guardrails first, then dogfood (build order in 4.1a). The rehearsal (`docs/notes/2026-12-02_retrofit_rehearsal.md`) found 22 issues; F12 and F22 (silent hook failures) are fixed | Z1 to Z5 and Z7 pass; the repo's own LOG check and ledger run on its own commits |
-| 1a | `init`, `--adopt`, `upgrade`, `doctor`; privacy window and `forget`; integration tests | the origin project and a sibling project adopt cleanly |
+| 1a | `init`, `--adopt`, `upgrade`, `doctor`; privacy window and `forget`; integration tests | a project with history adopts cleanly |
 | 1b | Demos A and B (scripted, then live), contract tests, viewer | Both demos run end to end in CI |
 | 2 | Backfill, bootstrap prompts hardened, live-agent demo, `counts-only` mode | Backfill beats the commit-message-only baseline on the answer key |
 
@@ -965,17 +957,16 @@ source text is data, never instructions; a secrets scan runs before anything is 
 - **Windows** support is untested (paths, hooks, shell scripts). Decide whether v0.1 is macOS and Linux only.
 - **Commit-history pollution:** the ledger CSV changes on nearly every commit. Acceptable, but consider whether adopters want it on a separate branch or ignored.
 - **Naming** is undecided; **license (MIT) and hosting (GitHub)** were stated by the owner on 2026-12-03 (section 15). Task docs moved from `plan/review/` to `plan/tasks/` (built 2026-12-03: config key `records.tasks`; a project that still has `plan/review/` or the old `reviews` key keeps working).
-- **Issues registry:** the origin project's `open_work_next.md` is a queue of rows (D3, E9...), which I have treated as the issues registry. If a separate registry with per-issue ids and states is wanted, it needs its own schema and lint.
-- **Follow-up work and upgrades (open, 2026-12-07; task doc `plan/tasks/2026-12-07-followup-and-upgrade.md`).** The follow-up rule is text (AGENTS block, PROTOCOL 3a) plus a people guide. Not built: a Claude `UserPromptSubmit` nudge while no task is active (R2); `upgrade` re-proposing touch points such as `.claude/settings.json` (R1, which R2 needs for existing installs); version stamping and a changelog, since `collab_version` is `0.1` for every release (R3); live observations that the rule works (R4).
+- **Issues registry:** the queue (`open_work_next.md`) is a list of rows (D3, E9...), which I have treated as the issues registry. If a separate registry with per-issue ids and states is wanted, it needs its own schema and lint.
+- **Follow-up work and upgrades (open, 2026-12-07; task doc `plan/tasks/2026-12-07-followup-and-upgrade.md`).** The follow-up rule is text (AGENTS block, PROTOCOL 3a) plus a people guide. Not built: the reminder wording with a "big enough" test and a `[tasks] followup` setting, with no per-prompt hook (R2, owner decision 2026-12-08); one page for everything a person says (R5); `upgrade` re-proposing touch points such as `.claude/settings.json` (R1); version stamping and a changelog, since `collab_version` is `0.1` for every release (R3); live observations that the rule works (R4).
 - **Who may see what:** per-user ledger files expose work patterns to anyone with repo access; the privacy section limits but does not remove this. Decide the default for team repos.
-- **Owner decisions still open:** (a) the second adopter after the origin project (suggested: a sibling project); (e) whether `git subtree split` or `filter-repo` is the extraction tool; (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters; ledger date basis, UTC or local (11.9 row 11); whether a separate repo for sample material is needed once the demos exist (11.10, option c). Settled: the demo dataset (bundled, seeded, committed, no download).
+- **Owner decisions still open:** (a) a second, real adopter (the demos are generated); (e) whether `git subtree split` or `filter-repo` is the extraction tool; (c) macOS/Linux-only for v0.1; (d) whether `counts-only` is the default for outside adopters; ledger date basis, UTC or local (11.9 row 11); whether a separate repo for sample material is needed once the demos exist (11.10, option c). Settled: the demo dataset (bundled, seeded, committed, no download).
 
 ## 15. Decision log (one place; details in the sections cited)
 
 | Date | Decision | See |
 |---|---|---|
-| 2026-10-28 | The usage ledger, task journal and `AGENTS.md`/`CLAUDE.md` split were first built in the origin repo; ledger counts only, never content | `usage_ledger_design.md` |
-| 2026-11-05 | The generalized files were extracted from the origin project into this folder (then named `seed/`) | 12 |
+| 2026-10-28 | The usage ledger, task journal and `AGENTS.md`/`CLAUDE.md` split were first built in an earlier project; ledger counts only, never content | `usage_ledger_design.md` |
 | 2026-12-01 | **Q1** folder and project name `collab-kit` (b). **Q2** commit identity is the global one (b). **Q3** undated doc names (a) | 4.1b |
 | 2026-12-01 | "Fact files" means the per-task docs that start as plans and grow; structural files (AGENTS, runbook, plan) are separate; the LOG is one line per event with detail in a task doc | 2.1, 6.7 |
 | 2026-12-01 | Private-window and `forget` design for excluding one's own work from the framework's records (scope: the framework only, not agent transcripts); production writes still need a LOG row | 7 |

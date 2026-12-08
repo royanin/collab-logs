@@ -7,7 +7,7 @@ The retrofit process of `docs/DESIGN.md` section 11 was followed by hand, by an 
 (`/Users/royanin/Sites/fun/collab-kit-rehearsal`, branch `collab/adopt`, 4 commits; delete it any time). The real repo was not changed.
 Steps run: preflight, inventory, install (prototype script), connect agents, fresh-agent test with Claude Code (`claude -p`) and Codex
 (`codex exec`), backfill from in-repo sources only, review. No person approved anything: the approval list is marked NOT APPROVED, and the
-19 origin-project transcripts were not read.
+19 transcripts from another project were not read.
 
 Where to look in the copy:
 - findings table (22 rows): `plan/review/2026-12-02-retrofit-rehearsal.md`
@@ -36,7 +36,7 @@ Where to look in the copy:
 
 ## What this changes
 The `adopt` command should be built from the findings table, F15 and the installer steps first. The rehearsal should be repeated after the
-fixes, and once on a repo with a real history (the origin project or a sibling project), where the backfill can be judged properly.
+fixes, and once on a repo with a real history, where the backfill can be judged properly.
 
 ## Close-out of all 22 findings (2026-12-03)
 The full table lived in a rehearsal clone; this is where each one ended up. "Fixed" means built and covered by a test.

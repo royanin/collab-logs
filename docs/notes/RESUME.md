@@ -41,7 +41,7 @@ Q8 per-person journals and Q9 `merge=union` are built. Q13: local web interface,
 ## Next steps (the owner has not picked one; nothing here needs a decision unless marked)
 **Latest (2026-12-03, after live mode):** open for the owner: N2 (attribute `unassigned` calls?), N3 (backup rule on a first write), N5 (what live mode does next), I1/A3 (browser, interactive and Python 3.9 checks), L1 (publish, split demos). Scratch copies under the session scratchpad can be deleted on the owner's say.
 1. **Owner:** try the viewer in a real browser (`python3 kit/tools/view.py --root <project> --open`; search box, cursor behaviour); run an interactive agent session in a rehearsal clone (trust prompts, SessionStart nudge); rehearse on a repo with real history.
-2. **Owner decisions (queue row E1):** second adopter (suggested a sibling project), extraction tool (`git subtree split` now works, Z6 passed), macOS/Linux-only for v0.1, `counts-only` default. (Superseded: all answered 2026-12-03, see item 3.)
+2. **Owner decisions (queue row E1):** second adopter, extraction tool (`git subtree split` now works, Z6 passed), macOS/Linux-only for v0.1, `counts-only` default. (Superseded: all answered 2026-12-03, see item 3.)
 3. Rehearsal 3 done 2026-12-03 (`docs/notes/2026-12-03_rehearsal3.md`): consent pages, install, upgrade and `prove` on a fresh clone of this repo and on copies of two older projects; bugs fixed; open: O3 (a person in a browser), O4 (Python 3.9 live), O5 (backfill redrafts logged work, queue K1). Decided 2026-12-03: GitHub, MIT, download and run in a project folder; demos in a separate repo; public repo by subtree split of `kit/`; dogfooding after publish; the export was purged from local history (file on disk, excluded locally; backup clone in the scratchpad). Also decided: macOS/Linux only, UTC dates, rename `plan/review/` to `plan/tasks/` (not yet built, queue row G1), ledger default counts plus task attribution, subtree split. Name stays `collab-kit`; second adopter is a generated messy-history repo (queue H1). A kit feature for optional conversation export is queued as F2.
 4. Build: rehearse on the clone and on copies of other repos (the owner allowed copies of the origin project on 2026-12-03), then live demo mode and prompts, backfill model tiers, `upgrade` touch-point re-proposals.
 
@@ -54,7 +54,7 @@ Q8 per-person journals and Q9 `merge=union` are built. Q13: local web interface,
 - Say what was and was not verified (a browser check is not a unit test; headless Chrome is not a phone). Do not leave placeholder assertions in tests (`if False` slipped in three times and was caught on review).
 
 ## Environment gotchas
-- `python3` is **not the same in every shell call**: sometimes `/usr/bin/python3` (3.9.6), sometimes the conda env `/opt/anaconda3/envs/<env>/bin/python3` (3.12). Test on both.
+- `python3` is **not the same in every shell call**: sometimes `/usr/bin/python3` (3.9.6), sometimes a conda env's `python3` (3.12). Test on both.
 - Running `claude -p` from inside a Claude Code session made the parent's tool output unreadable once: redirect nested agent output to files and use `< /dev/null`.
   `codex exec -s read-only -C <dir> -o <file> "<prompt>"` worked. Both agents answered correctly from the installed AGENTS block.
 - Agent transcripts: Claude `~/.claude/projects/<cwd with every non-alphanumeric as '-'>/<session>.jsonl`, Codex `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`; the ledger

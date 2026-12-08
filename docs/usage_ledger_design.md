@@ -1,6 +1,6 @@
 # Usage ledger, task journal, AGENTS.md — 2026-10-28
 
-> Note (2026-12-01): written in the origin repo before the kit was extracted, so paths such as `tools/` and `plan/usage/`
+> Note (2026-12-01): written in an earlier project before the kit was extracted, so paths such as `tools/` and `plan/usage/`
 > refer to that repo. The generalized code is in `kit/tools/`. **Merged into `DESIGN.md` section 6.9 (and 6.1) on 2026-12-02; kept as the original record.**
 
 Task: `2026-10-28-usage-ledger-and-agents-md`. Owner asked for token/API-call/model/user visibility per logged task, across Claude Code and
@@ -41,7 +41,7 @@ Codex, with a shared documentation schema.
   launched at the repo root (cwd only moved into `qa/`, `plan/`, etc. mid-session).
 - Claude's project folder name is a lossy encoding (non-alphanumerics become `-`), so the sweep matches by name prefix and then confirms
   by cwd; this also finds sessions launched in a subdirectory or worktree under the repo.
-- Not counted (undercount, by design): sessions launched in the parent `<origin parent folder>/` folder that work on several repos.
+- Not counted (undercount, by design): sessions launched in a parent folder that work on several repos.
 
 ## Known limits
 - `cache_write_input_tokens` is treated as additive for Codex (always 0 in the sample; revisit if it ever is not).
