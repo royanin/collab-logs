@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -27,6 +28,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import usage_common as C  # noqa: E402
 import who as W  # noqa: E402
+
+
+def canonical_slug(slug: str, today: str) -> str:
+    """A task's identity is dated, so its doc, its journal events and its ledger rows all agree and the name does not change tomorrow.
+    A dated slug stays as typed. An undated one continues an existing task doc of that name (the newest), or else gets today's date."""
+    if re.match(r"^\d{4}-\d{2}-\d{2}", slug):
+        return slug
+    folder = C.ROOT / C.CFG["records"]["tasks"]
+    found = sorted(f.stem for f in folder.glob("*.md") if re.fullmatch(r"\d{4}-\d{2}-\d{2}[-_]" + re.escape(slug), f.stem)) if folder.is_dir() else []
+    return found[-1] if found else f"{today}-{slug}"
 
 
 def task_doc_path(slug: str, today: str) -> Path:
@@ -54,7 +65,7 @@ def hint(me: str, agent: str) -> int:
     """Print one line when `me` has no active task for `agent` (and `[tasks] nudge` is on); print nothing otherwise. Always exit 0."""
     if not C.CFG["tasks"].get("nudge", True):
         return 0
-    if C.task_at(C.load_events(me), C.now(), agent) != C.UNASSIGNED:
+    if C.task_at(C.load_events(me), C.now(), agent, W.session_of(agent, os.environ)) != C.UNASSIGNED:
         return 0
     kit = Path(__file__).resolve().parent.name
     print(f"collab: no task is active for {me}, so usage from this session lands under 'unassigned'. If the session will change files, "
@@ -111,7 +122,7 @@ def main(argv=None) -> int:
             note = "".join(f"; {g}: PRIVATE window open" for g in agents[1:] if pv.in_window(g))
         except C.PrivateError as e:
             note = f"; WARNING {e}"
-        print(f"{me}: " + ", ".join(f"{g} -> {C.task_at(ev, now, g)}" for g in agents[1:]) + note)
+        print(f"{me}: " + ", ".join(f"{g} -> {C.task_at(ev, now, g, W.session_of(g, os.environ))}" for g in agents[1:]) + note)
         return 0
     if a.cmd in ("private", "resume"):
         if a.agent not in agents:
@@ -129,9 +140,14 @@ def main(argv=None) -> int:
     if a.cmd == "start" and not C.SLUG.match(a.slug):
         ap.error("slug must match [a-z0-9][a-z0-9._-]*  (e.g. 2026-01-15-add-monthly-aggregate)")
     now = C.now()
+    if a.cmd == "start":
+        canon = canonical_slug(a.slug, now.astimezone().strftime("%Y-%m-%d"))
+        if canon != a.slug:
+            print(f"slug: {a.slug} -> {canon} (task names are dated, so the doc, the journal and the ledger agree)")
+            a.slug = canon
     w = W.detect(a.by_agent, a.model, user=me)                # who issued this event: `agent` below is the scope (which agents' calls it covers), not the author
     row = {"ts": C.iso(now), "event": a.cmd, "task": a.slug if a.cmd == "start" else C.UNASSIGNED,
-           "agent": a.agent, "git_user": me, "os_user": C.os_user(), "by_agent": w["agent"], "by_model": w["model"], "by_how": w["how"]}
+           "agent": a.agent, "git_user": me, "os_user": C.os_user(), "by_agent": w["agent"], "by_model": w["model"], "by_how": w["how"], "session": w["session"]}
     C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
     with open(C.tasks_file(me), "a") as f:
         f.write(json.dumps(row) + "\n")

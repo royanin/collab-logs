@@ -195,8 +195,8 @@ def slice_transcript(t: Transcript, wm: str, events: list[dict], me: str, osu: s
             continue
         gap = 0 if prev is None else min(int((c.ts - prev).total_seconds()), IDLE_CAP_S)
         prev = c.ts
-        task = C.task_at(events, c.ts, t.agent)
-        key = (c.ts.astimezone().strftime("%Y-%m-%d"), t.agent, t.session_id, task, c.model, c.effort)
+        task = C.task_at(events, c.ts, t.agent, t.session_id)
+        key = (c.ts.astimezone(timezone.utc).strftime("%Y-%m-%d"), t.agent, t.session_id, task, c.model, c.effort)
         r = out.setdefault(key, {k: 0 for k in NUM} | {"first_ts": C.iso(c.ts), "through_ts": C.iso(c.ts)})
         r["api_calls"] += 1
         r["input_uncached"] += c.input_uncached
@@ -232,7 +232,7 @@ def upsert(slices: dict[tuple, dict], me: str, dry: bool, imported: bool = False
             n += r["api_calls"]
         if not dry:
             C.USAGE_DIR.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
+            tmp = path.with_suffix(f".{os.getpid()}.tmp")
             with tmp.open("w", newline="") as f:
                 w = csv.DictWriter(f, FIELDS)
                 w.writeheader()
@@ -287,6 +287,7 @@ def sweep_paths(wm: dict) -> list[tuple[str, Path]]:
     return out
 
 
+@C.serialised("ledger")
 def record(a) -> int:
     me, osu = C.git_user(), C.os_user()
     events = C.load_events(me)
@@ -376,6 +377,7 @@ def list_outside(a) -> int:
     return 0
 
 
+@C.serialised("ledger")
 def import_outside(a) -> int:
     me, osu = C.git_user(), C.os_user()
     hits = [r for r in outside_sessions(Path(a.folder).expanduser()) if "error" not in r and r["session_id"].startswith(a.session)]
@@ -440,7 +442,7 @@ def remove_session_rows(agent: str, session_id: str, me: str) -> tuple:
             committed = committed or (shown.returncode == 0 and session_id in shown.stdout)
         except (ValueError, OSError):
             pass
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
         with tmp.open("w", newline="") as f:
             w = csv.DictWriter(f, FIELDS)
             w.writeheader()
@@ -450,6 +452,7 @@ def remove_session_rows(agent: str, session_id: str, me: str) -> tuple:
     return removed, committed
 
 
+@C.serialised("ledger")
 def forget(a) -> int:
     me, osu = C.git_user(), C.os_user()
     now = datetime.now(timezone.utc)

@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import collab_config as K  # noqa: E402
 
-DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:/\d{2}(?:-\d{2})?)?$")      # a day, or a range such as 2026-09-08/09
 
 
 def cells(line: str) -> list:
@@ -28,11 +28,10 @@ def cells(line: str) -> list:
 
 
 def valid_date(s: str) -> bool:
-    m = DATE.match(s)
-    if not m:
+    if not DATE.match(s):
         return False
     try:
-        date.fromisoformat(m.group(0))
+        date.fromisoformat(s[:10])
     except ValueError:
         return False
     return True
@@ -59,6 +58,8 @@ def lint(lines: list, max_chars: int = 150, only: set | None = None) -> list:
                 out.append((n, f"not a valid row: need `| yyyy-mm-dd | area | what | pointer |` (got {len(c)} cell(s), date {c[0][:12]!r})"))
             continue
         if report:
+            if len(c) > (5 if has_by else 4):
+                out.append((n, f"{len(c)} cells where {5 if has_by else 4} are expected: a `|` inside the text splits a cell (log_row.py replaces it with `/`)"))
             core = "| " + " | ".join(c[:4]) + " |"
             if len(core) > max_chars:
                 out.append((n, f"row is {len(core)} characters (limit {max_chars}): shorten it and move detail to the task doc"))

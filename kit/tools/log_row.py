@@ -26,6 +26,7 @@ def build_row(area: str, text: str, pointer: str, day: str, by: str, with_by: bo
     return "| " + " | ".join(cells) + " |"
 
 
+@C.serialised("log")
 def add(a) -> int:
     root, cfg = C.ROOT, C.CFG
     path = root / cfg["records"]["log"]
@@ -40,13 +41,13 @@ def add(a) -> int:
     with_by = bool(re.search(r"\|\s*By\s*\|?\s*$", lines[head].strip(), re.I))
     me = C.git_user()
     pointer = a.pointer or (f"task:{a.task}" if a.task else "")
+    w = W.detect(a.by_agent, a.model, user=me)
     if not pointer:
-        cur = C.task_at(C.load_events(me), C.now(), "any")
+        cur = C.task_at(C.load_events(me), C.now(), "any", w["session"])
         pointer = f"task:{cur}" if cur != C.UNASSIGNED else ""
     if not pointer:
         print("log_row: no task is active: give --task SLUG or --pointer (a commit or a doc)", file=sys.stderr)
         return 2
-    w = W.detect(a.by_agent, a.model, user=me)
     day = a.date or C.now().astimezone().strftime("%Y-%m-%d")
     row = build_row(a.area, a.text, pointer, day, W.text(w), with_by)
     problems = LL.lint([lines[head], "|---|", row], int(cfg["log"]["row_max_chars"]))

@@ -98,15 +98,21 @@ def clusters(cs: list, cfg: dict, records: set, kit: set = frozenset()) -> list:
     return [{"date": d, "area": a, "commits": v} for (d, a), v in groups.items()]
 
 
+REDACTED = "[redacted: a possible secret was in the commit subject; read the commit]"
+
+
+def safe(text: str) -> str:
+    """Text copied from git into a draft, row or comment: a possible secret is never copied (the whole text is scanned, before any cut)."""
+    return REDACTED if secrets_scan.scan_text(text) else text
+
+
 def row_for(cl: dict, max_chars: int) -> tuple:
     hashes = [c["hash"] for c in cl["commits"]]
     pointer = "inferred:" + hashes[0] + (f"..{hashes[-1]}" if len(hashes) > 1 else "")
     more = f" (+{len(hashes) - 1} more commits)" if len(hashes) > 1 else ""
     fixed = f"| {cl['date']} | `{cl['area']}` |  | {pointer} |"
     budget = max(20, max_chars - len(fixed) - len(more) - 2)
-    subject = cl["commits"][0]["subject"]
-    if secrets_scan.scan_text(subject):
-        subject = "[redacted: a possible secret was in the commit subject; read the commit]"      # a draft must never copy a secret into the LOG
+    subject = safe(cl["commits"][0]["subject"])                  # a draft must never copy a secret into the LOG
     text, trimmed = cut(subject, budget)
     return f"| {cl['date']} | `{cl['area']}` | {text}{more} | {pointer} |", trimmed
 
@@ -162,7 +168,7 @@ def draft_plus(root: Path, since: str = "", until: str = "", skip_logged_days: b
     n = trimmed_n = on_logged = 0
     if origin:
         n += 1
-        lines += [f"- [ ] {origin[0]}", f"  <!-- origin of this repo: the first commit is {origin[1]} ({origin[2][:80].replace('--', '- -')}) -->"]
+        lines += [f"- [ ] {origin[0]}", f"  <!-- origin of this repo: the first commit is {origin[1]} ({safe(origin[2])[:80].replace('--', '- -')}) -->"]
     for cl in clusters(commits(root, since, until), cfg, records, kit_files(root)):
         if any(c["hash"] in seen for c in cl["commits"]):
             continue
@@ -175,8 +181,10 @@ def draft_plus(root: Path, since: str = "", until: str = "", skip_logged_days: b
         trimmed_n += trimmed
         lines.append(f"- [ ] {row}" + ("  [trimmed]" if trimmed else ""))
         for c in cl["commits"]:
-            lines.append(f"  <!-- {c['hash']} {c['author']}: {c['subject'][:200].replace('--', '- -')} -->")
+            lines.append(f"  <!-- {c['hash']} {safe(c['author'])}: {safe(c['subject'])[:200].replace('--', '- -')} -->")
     lines.append("")
+    for ln, _kind in secrets_scan.scan_text("\n".join(lines)):          # last guard: nothing the scan flags is saved, wherever it came from
+        lines[ln - 1] = "  <!-- [line removed: a possible secret] -->"
     return "\n".join(lines), n, trimmed_n, on_logged
 
 

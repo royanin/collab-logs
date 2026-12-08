@@ -471,7 +471,8 @@ class Journal(Project):
         self.assertEqual(T.split_journal(), 0)                           # nothing left to do
 
     def test_user_names_become_safe_file_names(self):
-        self.assertEqual(C.user_slug("A/B c"), "A-B-c")
+        self.assertRegex(C.user_slug("A/B c"), r"^A-B-c-[0-9a-f]{4}$")          # a replaced character adds a short hash of the full name
+        self.assertEqual(C.user_slug("A B"), "A-B")                              # spaces alone do not
 
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("bash") and shutil.which("jq"), "needs git, bash and jq")

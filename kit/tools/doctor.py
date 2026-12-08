@@ -151,6 +151,45 @@ def checks(root: Path) -> list:
                 add("WARN" if bad else "OK", "LOG row vs commit", f"{len(bad)} of {checked} agent-signed commit(s) disagree with their row" + (f"; first: {bad[0]}" if bad else ""))
     except Exception as e:                    # noqa: BLE001
         add("WARN", "LOG row vs commit", f"could not check: {e}")
+    # 7c4. the links between task docs and LOG rows (one task id per doc, every pointer resolves, every closed task has a row)
+    try:
+        import lint_log
+        tdir = root / cfg["records"]["tasks"]
+        log = root / cfg["records"]["log"]
+        if tdir.is_dir() and log.is_file():
+            ids: dict = {}
+            closed = set()
+            for f in sorted(tdir.glob("*.md")):
+                head = f.read_text(errors="replace")[:800]
+                if not head.startswith("---"):
+                    continue
+                m = re.search(r"^task:\s*(\S+)", head, re.M)
+                st = re.search(r"^status:\s*(\S+)", head, re.M)
+                tid = m.group(1) if m else f.stem
+                ids.setdefault(tid, []).append(f.name)
+                if st and st.group(1) in ("done", "abandoned", "superseded"):
+                    closed.add(tid)
+            pointed = set()
+            for l in log.read_text().splitlines():
+                if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l):
+                    c = lint_log.cells(l)
+                    mm = re.match(r"task:(\S+)", c[3]) if len(c) > 3 else None
+                    if mm:
+                        pointed.add(mm.group(1))
+            stems = {f.stem for f in tdir.glob("*.md")}
+            dup = sorted(k for k, v in ids.items() if len(v) > 1)
+            missing = sorted(p for p in pointed if p not in ids and p not in stems)
+            unlogged = sorted(t for t in closed if t not in pointed)
+            bits = [f"{len(ids)} task doc(s)"]
+            if dup:
+                bits.append("same task id in several docs: " + ", ".join(dup[:5]))
+            if missing:
+                bits.append("LOG pointer(s) with no task doc: " + ", ".join(missing[:5]))
+            if unlogged:
+                bits.append("closed task(s) with no LOG row: " + ", ".join(unlogged[:5]))
+            add("WARN" if (dup or missing or unlogged) else "OK", "task records", "; ".join(bits))
+    except Exception as e:                    # noqa: BLE001
+        add("WARN", "task records", f"could not check: {e}")
     # 7d. the project's own files that kept the standard names (the kit never reads them itself; an agent harvests them on request)
     legacy = {k: v for k, v in cfg.get("legacy", {}).items() if isinstance(v, str)}
     if legacy:

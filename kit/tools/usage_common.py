@@ -3,7 +3,10 @@
 Nothing here reads prompt or tool content. The ledger holds counts, ids and names only."""
 from __future__ import annotations
 
+import contextlib
+import functools
 import getpass
+import hashlib
 import json
 import re
 import subprocess
@@ -135,7 +138,13 @@ def load_private() -> Private:
 
 
 def user_slug(user: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "-", user)
+    """The name used in file names. Spaces become `-`; if any other character had to be replaced, a short hash of the full name is added,
+    so `Ana Smith` and `Ana/Smith` do not share files. (Two people with exactly the same name still do.)"""
+    name = user.strip()
+    base = re.sub(r"[^A-Za-z0-9._-]+", "-", name)
+    if base == re.sub(r"\s+", "-", name):
+        return base
+    return f"{base.strip('-') or 'user'}-{hashlib.sha1(user.encode()).hexdigest()[:4]}"
 
 
 def tasks_file(user: str) -> Path:
@@ -164,17 +173,59 @@ def load_events(user: str | None = None) -> list[dict]:
     return ev
 
 
-def task_at(events: list[dict], ts: datetime, agent: str) -> str:
+@contextlib.contextmanager
+def locked(name: str):
+    """Hold a lock on one shared record while it is read, changed and written back, so two processes of this machine (two hooks, two agents) do not overwrite each other.
+    The lock file lives in `.collab/` (local, not committed). macOS and Linux (`flock`); where it cannot be had the work goes ahead without it, never failing."""
+    fh = None
+    try:
+        import fcntl
+        (ROOT / ".collab").mkdir(parents=True, exist_ok=True)
+        fh = open(ROOT / ".collab" / f"{name}.lock", "a")
+        fcntl.flock(fh, fcntl.LOCK_EX)
+    except (ImportError, OSError):
+        pass
+    try:
+        yield
+    finally:
+        if fh:
+            fh.close()                                  # closing releases the lock
+
+
+def serialised(name: str):
+    def deco(fn):
+        @functools.wraps(fn)
+        def inner(*a, **k):
+            with locked(name):
+                return fn(*a, **k)
+        return inner
+    return deco
+
+
+def task_at(events: list[dict], ts: datetime, agent: str, session: str = "") -> str:
     """The task active at `ts` for `agent`: the latest start/end event at or before it whose agent is 'any' or this one.
-    An `end` event (or no event yet) means 'unassigned'."""
-    cur = UNASSIGNED
+    An `end` event (or no event yet) means 'unassigned'.
+    With a `session`: events that name that session decide first (two sessions of one person no longer redirect each other); events that name no session (an older journal,
+    or a `task start` typed in a plain terminal) are the fallback for sessions that started nothing themselves; events of other sessions are ignored.
+    Without a session every event counts, as before."""
+    cur, mine, shared = UNASSIGNED, None, None
     t = iso(ts)
     for e in events:
         if e["ts"] > t:
             break
-        if e.get("agent", "any") in ("any", agent):
-            cur = e["task"] if e["event"] == "start" else UNASSIGNED
-    return cur
+        if e.get("agent", "any") not in ("any", agent):
+            continue
+        val = e["task"] if e["event"] == "start" else UNASSIGNED
+        es = e.get("session") or ""
+        if not session:
+            cur = val
+        elif es == session:
+            mine = val
+        elif not es:
+            shared = val
+    if not session:
+        return cur
+    return mine if mine is not None else shared if shared is not None else UNASSIGNED
 
 
 def attribute_gaps(rows: list[dict]) -> list[dict]:

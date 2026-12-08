@@ -52,8 +52,9 @@ Setup per clone: `git config core.hooksPath .githooks`. Claude hooks defined mid
 
 ## Known limits
 
-1. The Codex adapter relies on transcript fields the vendor does not document; the contract tests catch a change, but only after it happens.
+1. The Codex adapter relies on transcript fields the vendor does not document; the contract tests catch a change, but only after it happens, and a renamed token-count event currently reads as zero calls without an error (queue row S7).
 2. The Claude `Stop` hook needs `jq`.
-3. `task.py` takes the user from `git config user.name`. Two people with the same name write different rows (rows carry `os_user`) but would share a ledger file name for a month; this is untested.
-4. Ledger dates are UTC. Python 3.9 or newer, macOS and Linux; Windows is untested.
-5. `adopt.py upgrade` does not yet propose changes to the project's own hook settings (`plan/tasks/2026-12-07-followup-and-upgrade.md`, item R1).
+3. `task.py` takes the user from `git config user.name`. Names that differ only in characters the file name cannot hold get a short hash; two people with exactly the same name still share a ledger file name for a month (their rows carry `os_user`).
+4. Writes are locked per machine (macOS and Linux). A task started by a person at a plain terminal is the fallback for sessions that started none, but never overrides a running session's own task.
+5. Ledger dates are UTC. Python 3.9 or newer, macOS and Linux; Windows is untested.
+6. `adopt.py upgrade` does not yet propose changes to the project's own hook settings (`plan/tasks/2026-12-07-followup-and-upgrade.md`, item R1).

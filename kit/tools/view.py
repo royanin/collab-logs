@@ -241,7 +241,8 @@ class Data:
 
     def commits_for(self, slug: str) -> list:
         out = []
-        for line in git(self.root, "log", "--fixed-strings", f"--grep=task:{slug}", "--format=%h\t%ad\t%an\t%s", "--date=short").splitlines():
+        esc = re.sub(r"([.\\^$*+?()\[\]{}|])", r"\\\1", slug)
+        for line in git(self.root, "log", "-E", f"--grep=task:{esc}($|[^a-z0-9._-])", "--format=%h\t%ad\t%an\t%s", "--date=short").splitlines():
             p = line.split("\t", 3)
             if len(p) == 4:
                 out.append(p)

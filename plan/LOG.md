@@ -73,3 +73,4 @@ Triggers are events that already force a stop, not spare-attention moments:
 | 2026-12-08 | `kit` | Origin project no longer named in the repo; follow-up task revised (instruction text and a followup setting, no per-prompt hook; one page for people) | task:2026-12-07-followup-and-upgrade |
 | 2026-12-08 | `kit` | Demos stay in the repo; the people page is the quickstart, tied to the README and installed in both flows; discoverability and consistency test planned | task:2026-12-07-followup-and-upgrade |
 | 2026-12-08 | `kit` | The people guide is installed as docs/collab/README.md (GitHub shows it when the folder is opened); older PEOPLE.md installs keep their file | task:2026-12-07-followup-and-upgrade |
+| 2026-12-08 | `kit` | Review fixes: session-aware attribution, locked writes, no secrets in drafts, UTC ledger dates, dated slugs, stricter lint and exact task matching, doctor checks task links | task:2026-12-08-review-fixes |

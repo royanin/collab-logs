@@ -39,9 +39,16 @@ class TaskFolder(unittest.TestCase):
         (self.root / "collab.toml").write_text('[records]\nreviews = "docs/old"\ntasks = "docs/new"\n')
         self.assertEqual(K.load(self.root)["records"]["tasks"], "docs/new")
 
-    def test_install_keeps_an_existing_plan_review_folder(self):
+    def test_install_leaves_a_projects_own_plan_review_folder_alone(self):
         (self.root / "plan/review").mkdir(parents=True)
-        (self.root / "plan/review/2026-01-01-x.md").write_text("# x\n")
+        (self.root / "plan/review/2026-01-01-x.md").write_text("# x\n")                      # no kit front matter: not evidence of an earlier kit install
+        p = A.build(self.root)
+        self.assertEqual(p.records["tasks"], "plan/tasks")
+        self.assertFalse(any(w.startswith("plan/review") for w in p.writes))
+
+    def test_install_keeps_a_plan_review_folder_that_an_earlier_kit_install_made(self):
+        (self.root / "plan/review").mkdir(parents=True)
+        (self.root / "plan/review/2026-01-01-x.md").write_text("---\ntask: 2026-01-01-x\nstatus: done\n---\n# x\n")
         p = A.build(self.root)
         self.assertEqual(p.records["tasks"], "plan/review")
         self.assertNotIn("plan/review/.gitkeep", p.writes)       # the folder exists and has task docs: no placeholder

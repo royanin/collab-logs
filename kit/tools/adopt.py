@@ -255,6 +255,18 @@ def claim(p: Plan, key: str, rel: str, folder: bool = False) -> str:
     return alt
 
 
+def kit_task_docs(folder: Path) -> bool:
+    """True when the folder holds a task doc in the kit's shape (front matter with a `task:` key): evidence that an earlier kit install owns it, not a project's own folder of the same name."""
+    for f in sorted(folder.glob("*.md"))[:50]:
+        try:
+            head = f.read_text(errors="replace")[:600]
+        except OSError:
+            continue
+        if head.startswith("---") and re.search(r"^task:\s*\S", head, re.M):
+            return True
+    return False
+
+
 def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status: str = "in-progress", with_ci: bool = False, names: dict = None) -> Plan:
     p = Plan(target, kitdir, project or target.name, status)
     p.names = dict(names or {})
@@ -273,8 +285,8 @@ def build(target: Path, kitdir: str = DEFAULT_KITDIR, project: str = "", status:
     else:
         for key in ("log", "queue"):
             p.records[key] = claim(p, key, p.records[key])
-        if (target / "plan/review").is_dir() and not (target / p.records["tasks"]).is_dir():
-            p.records["tasks"] = "plan/review"      # an existing project keeps its task-doc folder (the kit's own earlier name for it)
+        if (target / "plan/review").is_dir() and not (target / p.records["tasks"]).is_dir() and kit_task_docs(target / "plan/review"):
+            p.records["tasks"] = "plan/review"      # evidence that the kit's own earlier install made this folder (task docs with the kit's front matter): keep it
         else:
             p.records["tasks"] = claim(p, "tasks", p.records["tasks"], folder=True)
         for key, rel in p.names.items():            # a name the person chose on the command line (--name key=path)
