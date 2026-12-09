@@ -11,8 +11,8 @@ uncommitted is committed afterwards and reported. The agent may run any shell co
 
 A live run is different every time: the result is a set of observations (did a task start, is there a LOG row for it, was the backup taken, was the plan's conflict
 noticed), not pass or fail. `make_tour.py` builds the tour page from the repo like for a scripted demo, and says that the work was done by an agent.
-`--agent codex` runs `codex exec -s workspace-write` instead (the model is the person's Codex default unless `--model` is given; no spend cap, only `--timeout`). Codex's sandbox does not let
-the agent write inside `.git`, so it cannot commit: the runner commits what it left, as the person would, and the report says so. That is a finding about Codex, not a fault of the run.
+`--agent codex` runs `codex exec -s workspace-write` instead (the model is the person's Codex default unless `--model` is given; no spend cap, only `--timeout`). Codex's headless sandbox does not let
+the agent write inside `.git`, so it cannot commit (an interactive Codex session can): the runner commits what it left, as the person would, and the report says so. That is a finding about Codex, not a fault of the run.
 `--agent-cmd` replaces `claude -p` (the prompt is appended as the last argument); the tests use a fake agent that way. Python 3.9+, standard library only."""
 from __future__ import annotations
 
