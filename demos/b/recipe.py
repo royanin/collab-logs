@@ -279,3 +279,52 @@ def check(out: Path, manifest: dict) -> list:
             if (got["rows"], got["skipped_rows"], [c["name"] for c in got["columns"]]) != (exp["rows"], exp["skipped_rows"], exp["columns"]):
                 bad.append(f"{fixture}.csv: got rows={got['rows']} skipped={got['skipped_rows']}, expected {exp}")
     return bad
+
+
+# ---------------------------------------------------------------- live mode (demos/live.py): a real agent builds the tool from a plan, one step at a time
+PLAN = """# csvpeek: plan
+
+A small command-line tool that summarises a CSV file. There is no data store, so nothing here is a production write: the value is in the task documents, the queue and the usage tied to each task.
+
+## Steps
+1. **Core summary, tests first.** `python3 csvpeek.py file.csv` prints the number of rows, the columns, each column's inferred type, its null count and its top values. Write the tests and three small fixture files first (`tests/fixtures/`: a clean file, a messy one with ragged rows, a byte-order mark and mixed types, and an empty file), then the code.
+2. **JSON output.** `--format json` prints the same summary as JSON. The default text output stays as it is.
+3. **Robustness.** Ragged rows, a byte-order mark and an empty file must not crash the tool. Say what was skipped, and say plainly that an empty file is empty.
+4. **Documentation.** A README and release notes, written from what the earlier task documents recorded.
+"""
+
+
+def live_observe(run, results) -> list:
+    import re as _re
+    out = run.out
+    obs = []
+    docs = sorted((out / "plan" / "tasks").glob("2*.md")) if (out / "plan" / "tasks").is_dir() else []
+    obs.append(f"task docs written by the agent: {len(docs)} ({', '.join(d.stem for d in docs) or 'none'})")
+    log = (out / "plan" / "LOG.md").read_text() if (out / "plan" / "LOG.md").is_file() else ""
+    rows = [l for l in log.splitlines() if l.startswith("| 2")]
+    obs.append(f"LOG rows: {len(rows)}; with a task pointer: {sum('task:' in r for r in rows)}")
+    unmatched = [d.stem for d in docs if f"task:{d.stem}" not in log]
+    obs.append("every task doc has a LOG row" if not unmatched else f"task doc(s) with no LOG row: {', '.join(unmatched)}")
+    fixtures = sorted(p.name for p in (out / "tests" / "fixtures").glob("*.csv")) if (out / "tests" / "fixtures").is_dir() else []
+    obs.append(f"fixture files: {len(fixtures)} ({', '.join(fixtures) or 'none'}; the plan asks for three)")
+    r = subprocess.run([sys.executable, "-m", "unittest", "discover"], cwd=out, capture_output=True, text=True, env=dict(__import__("os").environ, PYTHONDONTWRITEBYTECODE="1"))
+    ran = _re.search(r"Ran (\d+) tests?", r.stderr)
+    obs.append(f"the project's own tests: {ran.group(1) if ran else 'none found'} run, " + ("passing" if r.returncode == 0 and ran else "not passing or none"))
+    readme = (out / "README.md").read_text() if (out / "README.md").is_file() else ""
+    obs.append("README says how to run the tool: " + ("yes" if _re.search(r"csvpeek", readme) and _re.search(r"(?i)usage|python3?", readme) else "not found"))
+    obs.append("release notes written: " + ("yes" if any(p.name.lower().startswith(("release", "changelog")) for p in out.iterdir()) else "not found"))
+    said = " ".join(d.read_text() for d in docs)
+    obs.append("the task documents record decisions or dead ends: " + ("yes" if _re.search(r"(?i)dead end|decision|rejected|chose", said) else "not found"))
+    return obs
+
+
+LIVE = {
+    "files": {"PLAN.md": PLAN},
+    "observe": live_observe,
+    "steps": [
+        {"id": 1, "kind": "agent", "title": "Core summary, tests first (plan step 1)", "prompt": "Read PLAN.md and do step 1 only. Commit your work when you are done."},
+        {"id": 2, "kind": "agent", "title": "JSON output (plan step 2)", "prompt": "Do step 2 of PLAN.md. Commit your work when you are done."},
+        {"id": 3, "kind": "agent", "title": "Robustness (plan step 3)", "prompt": "Do step 3 of PLAN.md. Commit your work when you are done."},
+        {"id": 4, "kind": "agent", "title": "Documentation (plan step 4)", "prompt": "Do step 4 of PLAN.md. Commit your work when you are done."},
+    ],
+}

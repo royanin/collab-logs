@@ -126,6 +126,10 @@ class TourOfARetrofit(unittest.TestCase):
         for title in ("Install the kit on a branch", "Approve the touch points", "Backfill the LOG from git history", "The first task under the kit"):
             self.assertIn(title, self.page)
 
+    def test_the_log_count_that_restarts_at_the_install_is_explained_under_the_table(self):
+        self.assertIn("Before the kit this project kept its own LOG (8 rows)", self.page)
+        self.assertLess(self.page.index("Before the kit this project kept its own LOG"), self.page.index("<iframe") if "<iframe" in self.page else len(self.page))
+
     def test_files_the_kit_changed_after_approval_are_shown_apart_from_its_own_files(self):
         self.assertIn("Your files, changed with approval", self.page)
         i = self.page.index("Approve the touch points", self.page.index("<section"))

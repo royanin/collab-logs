@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live mode: a real agent works through a demo's episodes (DESIGN 9.4, 4.1a). Nothing is scripted except the starting state and the steps a person would do.
 
-    python3 demos/live.py <a|c> --out DIR [--setup-only] [--agent claude|codex] [--model haiku] [--max-usd 1.5] [--timeout 1200] [--only 1,2] [--agent-cmd "CMD"]
+    python3 demos/live.py <a|b|c> --out DIR [--setup-only] [--agent claude|codex] [--model haiku] [--max-usd 1.5] [--timeout 1200] [--only 1,2] [--agent-cmd "CMD"]
     python3 demos/live.py --report DIR                 # print the report of a finished run again
 
 The starting state is built outside this repository (guard Z1), then each step of the demo's `LIVE["steps"]` runs in order: an `agent` step starts a fresh headless

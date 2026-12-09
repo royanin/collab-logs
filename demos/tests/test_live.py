@@ -114,7 +114,22 @@ class Live(unittest.TestCase):
             Lv.execute("a", REPO / "live-inside", agent_cmd=f"{sys.executable} {FAKE}")
 
     def test_the_command_line_needs_a_demo_that_has_a_live_section(self):
-        self.assertEqual(Lv.main(["b", "--out", str(TMP / "live-b")]), 2)
+        self.assertEqual(Lv.main(["zzz", "--out", str(TMP / "live-zzz")]), 2)
+
+    def test_demo_b_has_a_live_section_with_the_plan_and_four_agent_steps(self):
+        out = TMP / "setup-b"
+        self.assertEqual(Lv.main(["b", "--out", str(out), "--setup-only"]), 0)
+        self.assertTrue((out / "PLAN.md").is_file())
+        mod, _ = M.load_recipe("b")
+        steps = mod.LIVE["steps"]
+        self.assertEqual([s["kind"] for s in steps], ["agent"] * 4)
+        self.assertTrue(all("PLAN.md" in s["prompt"] for s in steps))
+        class R:                                                   # the observations are read from the repo, here an empty one
+            pass
+        r = R(); r.out = out
+        obs = " ".join(mod.LIVE["observe"](r, []))
+        self.assertIn("task docs written by the agent: 0", obs)
+        self.assertIn("fixture files: 0", obs)
 
 
 class Leftovers(unittest.TestCase):

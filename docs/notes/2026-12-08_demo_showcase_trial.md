@@ -38,3 +38,7 @@ Choice of option (leading: 1); the real export script; scrubbing for live runs; 
 - **Unassigned calls in B (11 of 38).** The ledger rows show where they fall: the Codex session (one session for both tasks) has 9, before its first `task start`, between its `end` and the next `start`, and after the last `end` (the final commit and message); the Claude session has 2, before its first `start`. Neither agent ended its tasks the same way: Codex ended each task before committing, Claude never ended its tasks. The transcript holds 15 distinct calls and the ledger has 15, so leaving Claude early lost nothing. The cause is the order of the routine (orient, start, work, end, commit), not a recording fault. Queue row V4.
 - The owner's order of work from here: first make the package complete with the demos (V1 to V5), then check install on an existing project (W1), then upgrade (W2).
 
+## Decision, later on 2026-12-08
+
+The owner closed the showcase options: the `gh-pages` branch is the approach, and the other layouts are dropped for now. Recorded in DESIGN 9.7 and queue row V2. The viewer now shows the attributed usage view (queue row V4), C's table has a footnote on the LOG count (it restarts at 0 after the install because the kit starts a separate LOG), and demo B has a live section (`live.py b`, queue row V5). The trial branch is still local and unpublished.
+
