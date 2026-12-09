@@ -189,6 +189,20 @@ class Pages(Proj):
         self.assertIn("task.py start", page)
         self.assertIn("/usage?by=session_id&amp;only=unassigned", V.page_index(self.data, self.L))
 
+    def test_calls_outside_a_task_of_a_session_that_had_one_are_shown_under_its_task_and_marked_inferred(self):
+        (self.t / "plan/usage/2026-01_extra.csv").write_text(
+            HEAD + "\n2026-01-02,claude,Sam,sam,S1,unassigned,claude-x,medium,4,1,10,0,5,0,2,2026-01-02T09:58:00Z,2026-01-02T09:58:30Z,main,1\n"
+                   "2026-01-02,claude,Sam,sam,S1,unassigned,claude-x,high,2,1,10,0,5,0,2,2026-01-02T10:06:00Z,2026-01-02T10:07:00Z,main,1\n")
+        data = V.Data(self.t)
+        alpha = V.sums(data.usage_for("2026-01-02-alpha"))
+        self.assertEqual(alpha["api_calls"], 3 + 4 + 2)                       # its own 3, the 4 before its start, the 2 after
+        self.assertEqual(V.sums([r for r in data.usage_raw if r["task_id"] == "unassigned" and r["session_id"] == "S1"])["api_calls"], 6)   # the ledger as recorded is kept
+        index = V.page_index(data, self.L)
+        self.assertIn("marked <code>inferred</code>", index)
+        self.assertIn("the ledger files themselves are unchanged", index)
+        self.assertIn("recorded as <code>unassigned</code> are counted under the task", V.page_usage(data, self.L, {}))
+        self.assertEqual(V.sums([r for r in data.usage if r["task_id"] == "unassigned"])["api_calls"], 1)      # S2 never started a task: it stays unassigned
+
     def test_usage_grouping_and_unknown_group_falls_back(self):
         self.assertIn("claude", V.page_usage(self.data, self.L, {"by": "agent"}))
         self.assertIn(">task<", V.page_usage(self.data, self.L, {"by": "nonsense; drop"}))

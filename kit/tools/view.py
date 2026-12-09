@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import collab_config as K  # noqa: E402
+import usage_common as C  # noqa: E402  (attribute_gaps: the report-time view of unassigned calls)
 
 DOC_EXT = (".md", ".txt", ".rst")
 MAX_DOC = 2_000_000
@@ -152,6 +153,11 @@ class Data:
                 r["_file"] = f.name
                 r["src"] = "imported" if f.stem.endswith("_imported") else "live"
                 self.usage.append(r)
+        self.usage_raw = self.usage                     # the ledger as recorded
+        try:
+            self.usage = C.attribute_gaps(self.usage_raw)   # what the pages show: calls made before a session's first task or after its last `end` sit under that session's task, marked `inferred`
+        except (KeyError, TypeError, ValueError):
+            self.usage = self.usage_raw
         self.journal = []
         for f in sorted(self.usage_dir.glob("tasks*.jsonl")) if self.usage_dir.is_dir() else []:
             for line in f.read_text(errors="replace").splitlines():
@@ -475,6 +481,7 @@ def page_index(data: Data, L: Links) -> str:
     t = sums(data.usage)
     unassigned = sums([r for r in data.usage if r.get("task_id") == "unassigned"])
     share = 100 * unassigned["api_calls"] / t["api_calls"] if t["api_calls"] else 0
+    moved = sums([r for r in data.usage if r.get("inferred")])["api_calls"]
     status = status_counts(data)
     cards = [(len(data.log), "LOG rows"), (sum(1 for t in data.queue_tables for r in t["rows"] if r and re.match(r"^[A-Za-z]{1,3}\d+$", r[0].strip("`*"))) or "-", "queue rows"),
              (len(data.slugs()), "tasks seen"), (fmt(t["api_calls"]), "API calls recorded"), (fmt(t["output"]), "output tokens")]
@@ -485,7 +492,10 @@ def page_index(data: Data, L: Links) -> str:
     if data.hook_errors:
         notes.append(("bad", f"{len(data.hook_errors)} hook error(s) recorded in <code>.collab/hook_errors.log</code>; last: <code>{esc(data.hook_errors[-1][:200])}</code>. Run <code>doctor.py</code>."))
     if t["api_calls"] and share >= 20:
-        notes.append(("warn", f"{share:.0f}% of recorded API calls are <code>unassigned</code> (no task was started). <a href=\"{esc(L.page('usage', by='session_id', only='unassigned'))}\">See the unassigned sessions</a>."))
+        notes.append(("warn", f"{share:.0f}% of recorded API calls are <code>unassigned</code>: they come from sessions in which no task was started. <a href=\"{esc(L.page('usage', by='session_id', only='unassigned'))}\">See the unassigned sessions</a>."))
+    if moved:
+        notes.append(("ok", f"{moved:,} of {t['api_calls']:,} API calls ({100 * moved / t['api_calls']:.0f}%) were made before a session's first task started or after one ended (reading the LOG, the final commit and message). "
+                            "They are shown under the task of the same session and marked <code>inferred</code>; the ledger files themselves are unchanged."))
     inferred = sum(1 for r in data.log if r["inferred"])
     if inferred:
         notes.append(("warn", f"{inferred} of {len(data.log)} LOG rows are <code>inferred</code> (reconstructed, not yet confirmed by a person)."))
@@ -658,6 +668,7 @@ def page_usage(data: Data, L: Links, q: dict) -> str:
     b = [flt, f"<h1>Usage</h1><p class=sub>Counts only, from {len({r['_file'] for r in data.usage})} ledger file(s); {len(rows)} session-slices. "
          f"Cache hit = cache read / (uncached + cache read + cache write)."
          + (f" This machine excludes {pv} private marker(s); they are not identified." if pv else "")
+         + (f" {sum(1 for r in data.usage if r.get('inferred'))} session-slice(s) recorded as <code>unassigned</code> are counted under the task of the same session (calls before its first task or after one ended; inferred, the ledger files are unchanged)." if any(r.get("inferred") for r in data.usage) else "")
          + (f" Includes {sum(1 for r in data.usage if r['src'] == 'imported')} imported row(s) from sessions launched outside this project (group by source to see them apart)." if any(r["src"] == "imported" for r in data.usage) else "") + "</p>",
          f'<p>Group by: {switch or GROUP_LABEL[by]}</p>']
     b.append(table([GROUP_LABEL[by], "calls", "uncached in", "cache read", "cache write", "output", "output (bar, vs the largest row)", "hit"], trows, (1, 2, 3, 4, 5, 7)))
