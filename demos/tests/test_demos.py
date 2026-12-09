@@ -62,6 +62,15 @@ class Z1_NotInsideTheRepo(unittest.TestCase):
 
 
 class Safety(Generated):
+    def test_no_kit_stops_before_the_install_and_leaves_no_trace_of_the_generator(self):
+        for name in ("a", "c"):
+            d = M.make(name, TMP / f"nokit-{name}", no_kit=True)
+            self.assertFalse((d / M.MANIFEST).exists())
+            self.assertFalse((d / "collab.toml").exists())
+            self.assertFalse((d / "docs" / "collab").exists())
+            self.assertEqual(subprocess.run(["git", "config", "--local", "user.name"], cwd=d, capture_output=True).returncode, 1)
+            self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=d, capture_output=True, text=True).stdout, "")
+
     def test_existing_directory_is_refused_and_force_needs_the_manifest(self):
         d = TMP / "exists"
         d.mkdir()

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Generate a demo repo from a recipe (DESIGN 9.4 and 4.1a). The output is a pure function of (kit, recipe, seed): fixed clock, fixed identity.
 
-    python3 demos/make_demo.py <a|b> --out DIR [--kit KITDIR] [--seed N] [--at-episode N] [--force]
+    python3 demos/make_demo.py <a|b> --out DIR [--kit KITDIR] [--seed N] [--at-episode N] [--no-kit] [--force]
     python3 demos/make_demo.py --check DIR            # assert the demo's invariants (check_demo)
 
 DIR must be OUTSIDE this repository (guard Z1: sessions launched there count in their own ledger), must not exist (`--force` deletes only a directory that
 contains `.demo-manifest.json`). `--kit` is a kit source folder (it holds `tools/adopt.py`); the default is this repo's `kit/`. `--at-episode N` replays only the
 episodes before N, so the repo stands as it was before episode N. This is the scripted mode: no agent runs; the usage ledger is synthetic and marked so
-(session ids start with `demo-`). Generated repos are disposable."""
+(session ids start with `demo-`). Generated repos are disposable.
+`--no-kit` stops at the project as it stood before the kit (the baseline commit; for a retrofit recipe, its own history): no kit, no manifest, no fixed identity,
+so a person installs the kit themselves with `adopt.py init`, as the demo quickstarts say."""
 from __future__ import annotations
 
 import argparse
@@ -185,7 +187,7 @@ def kit_commit(kit: Path) -> str:
     return (r.stdout.strip() or "unknown") + ("+uncommitted" if dirty else "")
 
 
-def make(name: str, out: Path, kit: Path | None = None, seed: int = 7, at_episode: int | None = None, force: bool = False) -> Path:
+def make(name: str, out: Path, kit: Path | None = None, seed: int = 7, at_episode: int | None = None, force: bool = False, no_kit: bool = False) -> Path:
     out = out.expanduser().resolve()
     kit = (kit or REPO / "kit").resolve()
     if inside(out, REPO):                                                       # Z1
@@ -208,6 +210,12 @@ def make(name: str, out: Path, kit: Path | None = None, seed: int = 7, at_episod
     ctx.git("config", "user.email", IDENT["email"])
     ctx.at(mod.START_DAY, "08:00")
     mod.baseline(ctx)
+    if no_kit:
+        if not getattr(mod, "RETROFIT", False):
+            ctx.commit("Baseline: the project before the kit")
+        ctx.git("config", "--unset", "user.name")                                # the person's own git identity applies from here
+        ctx.git("config", "--unset", "user.email")
+        return out
     if getattr(mod, "RETROFIT", False):
         pass                              # the recipe's baseline is a whole history of its own commits; its episodes adopt the kit step by step
     else:
@@ -288,6 +296,7 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--at-episode", type=int)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--no-kit", action="store_true", help="stop before the kit is installed: the starting project only, for the quickstarts")
     ap.add_argument("--check")
     a = ap.parse_args(argv)
     try:
@@ -297,10 +306,13 @@ def main(argv=None) -> int:
             return 1 if bad else 0
         if not a.demo or not a.out:
             ap.error("give a demo (a or b) and --out DIR, or --check DIR")
-        out = make(a.demo, Path(a.out), Path(a.kit) if a.kit else None, a.seed, a.at_episode, a.force)
+        out = make(a.demo, Path(a.out), Path(a.kit) if a.kit else None, a.seed, a.at_episode, a.force, a.no_kit)
     except DemoError as e:
         print(f"make_demo: {e}", file=sys.stderr)
         return 2
+    if a.no_kit:
+        print(f"generated {out} (no kit installed)\nnext: cd {out} && python3 <kit>/tools/adopt.py init --target .")
+        return 0
     print(f"generated {out}\nnext: python3 {Path(__file__).name} --check {out}")
     return 0
 
