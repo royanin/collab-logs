@@ -72,7 +72,7 @@ python3 $COLLAB_KIT/kit/tools/adopt.py prove --target . --agents claude
 
 Run the upgrade from the kit's source folder, on a branch, with `--dry-run` first.
 
-**A. The quick way: an older demo install.** `~/collab-demos/live-a-claude` was installed on 2026-12-06 with kit `f71b341`, before the session field, the stricter lint, the locked writes and the people guide.
+**A. The quick way: an older demo install.** `~/collab-demos/live-a-claude` was installed on 2026-12-06 with kit `c6bf18d`, before the session field, the stricter lint, the locked writes and the people guide.
 
 ```
 cp -R ~/collab-demos/live-a-claude ~/collab-trials/old-a && cd ~/collab-trials/old-a
@@ -86,7 +86,7 @@ git diff --stat; python3 collab/doctor.py; python3 collab/status.py
 **B. Your own project with an older kit.** Install an older kit into a copy first, then upgrade it with the current one.
 
 ```
-git -C $COLLAB_KIT worktree add ~/collab-logs-old ce5b977          # the kit as of this morning, before the review fixes
+git -C $COLLAB_KIT worktree add ~/collab-logs-old a2a0e61          # the kit as of this morning, before the review fixes
 cd ~/collab-trials/your-project                                    # the W1 copy, or a fresh copy
 python3 ~/collab-logs-old/kit/tools/adopt.py init --target . --project your-project    # or the install, approve, apply steps from W1
 git add -A && git commit -m "Older kit"
