@@ -51,6 +51,27 @@ class Tour(unittest.TestCase):
         self.assertIn("Task doc: ", self.page)
         self.assertIn("task:2026-02-02-core-summary", self.page)
 
+    def test_the_first_page_has_the_growth_table_unlinked_then_the_viewer_frame_then_collapsed_details(self):
+        i_table, i_frame, i_details = self.page.index("How the project grows"), self.page.index("<iframe"), self.page.index("Details, step by step")
+        self.assertLess(i_table, i_frame)
+        self.assertLess(i_frame, i_details)
+        table = self.page[i_table:self.page.index("</table>", i_table)]
+        self.assertNotIn("<a ", table)
+        self.assertIn('id="vprev"', self.page)
+        self.assertIn('id="vnext"', self.page)
+        self.assertNotIn("<details class=\"stepd\" open", self.page)
+        self.assertEqual(self.page.count('<details class="stepd"'), len(re.findall(r'<section class="step"', self.page)))
+
+    def test_the_growth_table_output_tokens_match_the_viewer_overview_at_each_step(self):
+        for st in sorted(self.out.glob("step-*")):
+            n = int(st.name.split("-")[1])
+            viewer = re.search(r'<div class="n">([\d,]+)</div><div class="l">output tokens', (st / "index.html").read_text())
+            row = re.search(rf'<tr data-step="{n}">(.*?)</tr>', self.page, re.S)
+            cells = re.findall(r"<td[^>]*>([^<]*)</td>", row.group(1))
+            self.assertEqual(cells[5], viewer.group(1), st.name)               # Output tokens column; the next column is input and cache
+        self.assertIn("Output tokens", self.page)
+        self.assertIn("Input and cache tokens", self.page)
+
     def test_viewer_exports_exist_for_each_step_and_every_local_link_resolves(self):
         steps = sorted(self.out.glob("step-*"))
         self.assertGreaterEqual(len(steps), 5)
@@ -62,8 +83,13 @@ class Tour(unittest.TestCase):
                     continue
                 self.assertTrue((page.parent / href).exists(), f"{page.name} -> {href}")
 
-    def test_the_tour_page_has_no_script_no_machine_paths_and_says_the_usage_is_synthetic(self):
-        self.assertNotIn("<script", self.page.lower())
+    def test_the_tour_page_has_only_inline_script_no_machine_paths_and_says_the_usage_is_synthetic(self):
+        scripts = re.findall(r"<script[^>]*>", self.page.lower())
+        self.assertEqual(len(scripts), 2)                           # the step data and the arrows: both inline
+        self.assertTrue(all("src=" not in t for t in scripts), scripts)
+        for js in re.findall(r"<script[^>]*>(.*?)</script>", self.page, re.S):
+            self.assertNotIn("http", js)
+        self.assertEqual([p.name for p in self.out.glob("step-*/*.js")], [])
         for page in [self.out / "index.html"] + list(self.out.glob("step-*/*.html")):
             t = page.read_text()
             self.assertNotIn(str(TMP), t, page.name)

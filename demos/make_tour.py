@@ -6,7 +6,7 @@
 DEMO_DIR is a repo made by `make_demo.py`. TOUR_DIR (outside this repo, like the demos) gets `index.html` plus, for every step from the install on, the read-only viewer
 exported as it looked at that commit (`step-N/index.html`, `log.html`, ...). The tour page shows, per step: the story, what changed (your project / the kit's files / the
 records that grow), the new LOG rows, the task doc, and the numbers (LOG rows, task docs, queue, usage). `--screenshots` also saves PNGs of the viewer pages when a Chrome or
-Chromium is found (set CHROME to point at one). Nothing is read except the demo repo's git history; nothing in the demo is changed. No JavaScript is used. Usage numbers in a
+Chromium is found (set CHROME to point at one). Nothing is read except the demo repo's git history; nothing in the demo is changed. The first page has the growth table, then the viewer in a frame with step arrows (a few lines of inline JavaScript, no libraries and no network; the details below it work without it). Usage numbers in a
 scripted demo are synthetic and the page says so. Python 3.9+, standard library only."""
 from __future__ import annotations
 
@@ -71,16 +71,17 @@ def numbers(repo: Path, h: str) -> dict:
     queue = show(repo, h, setting(repo, h, "queue", "plan/open_work_next.md"))
     tasks_dir = setting(repo, h, "tasks", setting(repo, h, "reviews", "plan/tasks"))
     docs = [f for f in listing(repo, h, tasks_dir + "/") if f.endswith(".md")]
-    calls = tokens = 0
+    calls = tokens = output = 0
     for f in listing(repo, h, setting(repo, h, "usage", "plan/usage") + "/"):
         if f.endswith(".csv") and "tasks" not in Path(f).name:
             for r in csv.DictReader(io.StringIO(show(repo, h, f))):
                 calls += int(r.get("api_calls") or 0)
-                tokens += sum(int(r.get(k) or 0) for k in ("input_uncached", "cache_read", "cache_write", "output"))
+                output += int(r.get("output") or 0)
+                tokens += sum(int(r.get(k) or 0) for k in ("input_uncached", "cache_read", "cache_write"))
     q = [l for l in queue.splitlines() if re.match(r"^\|\s*[A-Za-z]+\d+\s*\|", l) and "<" not in l]            # the template's example row is not work
     done = sum(1 for l in q if re.search(r"\|\s*done\s*\|", l, re.I))
     return {"log_rows": sum(1 for l in log.splitlines() if re.match(r"^\|\s*\d{4}-\d{2}-\d{2}", l)), "task_docs": len(docs),
-            "queue_open": len(q) - done, "queue_done": done, "calls": calls, "tokens": tokens}
+            "queue_open": len(q) - done, "queue_done": done, "calls": calls, "tokens": tokens, "output": output}
 
 
 def changes(repo: Path, h: str) -> list:
@@ -157,6 +158,16 @@ CSS = V.CSS + """
 ul.f li{overflow-wrap:anywhere}.tag{display:inline-block;min-width:1.4em;text-align:center;font-weight:600;color:var(--mut)}
 .k-touched{color:var(--warn)}.k-kit{color:var(--acc)}.k-records{color:var(--ok)}.k-project{color:var(--fg)}.links a{margin-right:12px}figure{margin:10px 0}figure img{max-width:100%;border:1px solid var(--line);border-radius:6px}
 blockquote.rows{margin:6px 0;font-size:13px}blockquote.rows div{overflow-wrap:anywhere}table.grow td,table.grow th{white-space:nowrap}
+table.grow tr.cur td{background:color-mix(in srgb,var(--acc) 14%,transparent);font-weight:600}
+.vw{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:18px 0}
+.vw .vbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.vw .vbar .vlab{flex:1 1 220px;font-weight:600}
+.vw button{font:inherit;padding:5px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
+.vw button:disabled{opacity:.4;cursor:default}.vw button[aria-current=true]{border-color:var(--acc);color:var(--acc);font-weight:600}
+.vw .vtabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.vw .vcap{margin:8px 0}.vw .vcap p{margin:4px 0}
+.vw iframe{width:100%;height:min(72vh,620px);min-height:380px;border:1px solid var(--line);border-radius:6px;background:#fff}
+details.stepd{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:10px 0}
+details.stepd>summary{cursor:pointer;padding:10px 0;font-weight:600}details.stepd[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+details.stepd .step{border:0;padding:0;margin:0 0 12px}
 """
 
 
@@ -186,7 +197,12 @@ def build(demo: Path, out: Path, kit: Path, shots: bool) -> Path:
     for c in commits[adopt_i:]:
         if c["subject"].startswith("Demo manifest"):
             continue
-        steps.append({"kind": "commit", "commits": [c], "head": c, "episode": next((ep for k, ep in episode_of.items() if c["short"].startswith(k[:12]) or k.startswith(c["short"])), None)})
+        ep = next((ep for k, ep in episode_of.items() if c["short"].startswith(k[:12]) or k.startswith(c["short"])), None)
+        if ep and steps and steps[-1].get("episode") is ep:             # a live step can make several commits (the agent's, the runner's flush): one step in the tour
+            steps[-1]["commits"].append(c)
+            steps[-1]["head"] = c
+            continue
+        steps.append({"kind": "commit", "commits": [c], "head": c, "episode": ep})
     prev = None
     for i, st in enumerate(steps):
         h = st["head"]["hash"]
@@ -198,8 +214,12 @@ def build(demo: Path, out: Path, kit: Path, shots: bool) -> Path:
             st["files"] = [("", f) for f in listing(demo, h, "")][:400]
             st["rows"], st["docs"] = [], []
         else:
-            st["files"] = changes(demo, h)
-            st["rows"] = added_rows(demo, h, setting(demo, h, "log", "plan/LOG.md"))
+            seen = {}
+            for c in st["commits"]:
+                for status, f in changes(demo, c["hash"]):
+                    seen.setdefault(f, status)
+            st["files"] = [(status, f) for f, status in seen.items()]
+            st["rows"] = [r for c in st["commits"] for r in added_rows(demo, c["hash"], setting(demo, h, "log", "plan/LOG.md"))]
             tasks_dir = setting(demo, h, "tasks", setting(demo, h, "reviews", "plan/tasks"))
             st["docs"] = [task_doc_summary(demo, h, f) for s, f in st["files"] if f.startswith(tasks_dir + "/") and f.endswith(".md") and s in "AM"]
             st["viewer"] = export_step(demo, h, out / f"step-{i}", kit, m["demo"])
@@ -225,27 +245,74 @@ def banner(m: dict) -> str:
             "(for example \"handed to Codex\") only to show what the records look like when one does. It shows the shape of the records, not how an agent behaves.")
 
 
+PAGES_JS = json.dumps([p for p, _ in PAGES])
+COLOUR_KEY = ("<p class=\"sub\">Colour key for the file lists: <span class=\"k-project\">your project</span>, <span class=\"k-touched\">your files the kit changed after you approved the diff</span>, "
+              "<span class=\"k-kit\">files the kit installed</span>, <span class=\"k-records\">records that grow</span> (LOG, queue, task docs, usage).</p>")
+
+SCRIPT = """(function(){
+var d=JSON.parse(document.getElementById('tour-data').textContent),i=d.length-1,pg='index',pages=%s;
+var f=document.getElementById('vframe'),lab=document.getElementById('vlab'),cap=document.getElementById('vcap'),pv=document.getElementById('vprev'),nx=document.getElementById('vnext'),
+    op=document.getElementById('vopen'),dt=document.getElementById('vdet'),tabs=document.querySelectorAll('#vtabs button'),rows=document.querySelectorAll('table.grow tbody tr');
+function show(k){
+  i=Math.max(0,Math.min(d.length-1,k));var s=d[i],src=s.dir+'/'+pg+'.html';
+  if(f.getAttribute('src')!==src)f.setAttribute('src',src);op.setAttribute('href',src);
+  lab.textContent=s.label+' \u00b7 '+(i+1)+' of '+d.length;
+  cap.innerHTML='';
+  if(s.story){var p=document.createElement('p');p.textContent=s.story;cap.appendChild(p);}
+  var a=document.createElement('p');a.className='sub';a.textContent='After this step: '+s.after+'.';cap.appendChild(a);
+  pv.disabled=i===0;nx.disabled=i===d.length-1;
+  tabs.forEach(function(b){b.setAttribute('aria-current',b.getAttribute('data-page')===pg?'true':'false');});
+  rows.forEach(function(r){r.className=(+r.getAttribute('data-step')===s.n)?'cur':'';});
+  dt.setAttribute('href','#d'+s.n);
+}
+pv.onclick=function(){show(i-1);};nx.onclick=function(){show(i+1);};
+tabs.forEach(function(b){b.onclick=function(){pg=b.getAttribute('data-page');show(i);};});
+dt.onclick=function(e){var el=document.getElementById('d'+d[i].n);if(el){el.open=true;}};
+document.addEventListener('keydown',function(e){var t=(e.target.tagName||'').toLowerCase();if(t==='input'||t==='textarea'||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowLeft'){show(i-1);}else if(e.key==='ArrowRight'){show(i+1);}});
+show(i);
+})();""" % PAGES_JS
+
+
+def step_label(m: dict, st: dict) -> str:
+    label = "Before the kit" if st["kind"] == "before" else (f"Step {st['episode']['id']}: {st['episode']['title']}" if st.get("episode") else st["head"]["subject"])
+    return label + (" (scripted)" if st["kind"] != "before" and m.get("mode") != "live" and st.get("episode") else "")
+
+
 def render(m: dict, name: str, steps: list) -> str:
     title = f"{m['demo']}: what the kit records, step by step"
     rows = []
     for st in steps:
         n = st["numbers"]
-        label = "Before the kit" if st["kind"] == "before" else (f"Step {st['episode']['id']}: {st['episode']['title']}" if st.get("episode") else st["head"]["subject"])
-        label += " (scripted)" if st["kind"] != "before" and m.get("mode") != "live" and st.get("episode") else ""
-        rows.append(f"<tr><td><a href=\"#s{st['n']}\">{esc(label)}</a></td><td class=n>{n['log_rows']}</td><td class=n>{n['task_docs']}</td><td class=n>{n['queue_open']} open / {n['queue_done']} done</td>"
-                    f"<td class=n>{fmt(n['calls'])}</td><td class=n>{fmt(n['tokens'])}</td></tr>")
+        label = step_label(m, st)
+        rows.append(f"<tr data-step=\"{st['n']}\"><td>{esc(label)}</td><td class=n>{n['log_rows']}</td><td class=n>{n['task_docs']}</td><td class=n>{n['queue_open']} open / {n['queue_done']} done</td>"
+                    f"<td class=n>{fmt(n['calls'])}</td><td class=n>{fmt(n['output'])}</td><td class=n>{fmt(n['tokens'])}</td></tr>")
     body = [f"<h1>{esc(title)}</h1>",
-            f"<p class=\"sub\">A generated demo project (<code>{esc(name)}</code>), replayed commit by commit. Everything below is read from its git history. "
+            f"<p class=\"sub\">A generated demo project (<code>{esc(m['demo'])}</code>), replayed commit by commit. Everything on this page is read from its git history. "
             + banner(m) + "</p>",
             "<h2>How the project grows</h2><div class=\"scroll\"><table class=\"grow\"><thead><tr><th>Step</th><th class=n>LOG rows</th><th class=n>Task docs</th><th class=n>Queue</th>"
-            "<th class=n>API calls</th><th class=n>Tokens</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>",
-            "<p class=\"sub\">Colour key for the file lists: <span class=\"k-project\">your project</span>, <span class=\"k-touched\">your files the kit changed after you approved the diff</span>, <span class=\"k-kit\">files the kit installed</span>, <span class=\"k-records\">records that grow</span> (LOG, queue, task docs, usage).</p>"]
+            "<th class=n>API calls</th><th class=n title=\"Tokens the model wrote. The viewer's Overview and Usage pages show this figure.\">Output tokens</th><th class=n title=\"Tokens the model read: uncached input plus cache reads and writes. Mostly cache reads, so it is far larger than the output.\">Input and cache tokens</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>"]
+    vsteps = [st for st in steps if st.get("viewer")]
+    if vsteps:
+        data = [{"n": st["n"], "dir": f"step-{st['n']}", "label": step_label(m, st), "story": (st.get("episode") or {}).get("story", "") or ("The kit is installed into the project." if st["n"] == 1 else ""),
+                 "after": f"{st['numbers']['log_rows']} LOG row(s), {st['numbers']['task_docs']} task doc(s), queue {st['numbers']['queue_open']} open / {st['numbers']['queue_done']} done, {fmt(st['numbers']['calls'])} API calls, {fmt(st['numbers']['output'])} output tokens"
+                          + ("" if m.get("mode") == "live" else " (synthetic)")} for st in vsteps]
+        last = vsteps[-1]
+        body.append("<div class=\"vw\" id=\"vw\"><div class=\"vbar\"><button type=\"button\" id=\"vprev\" aria-label=\"Previous step\">&#9664; Previous</button>"
+                    "<span class=\"vlab\" id=\"vlab\" aria-live=\"polite\"></span><button type=\"button\" id=\"vnext\" aria-label=\"Next step\">Next &#9654;</button></div>"
+                    "<div class=\"vtabs\" id=\"vtabs\">" + "".join(f"<button type=\"button\" data-page=\"{p}\">{label}</button>" for p, label in PAGES) + "</div>"
+                    "<div class=\"vcap\" id=\"vcap\"></div>"
+                    f"<iframe id=\"vframe\" title=\"The project's viewer as it looked after the selected step\" src=\"step-{last['n']}/index.html\" loading=\"lazy\"></iframe>"
+                    "<p class=\"sub\"><a id=\"vopen\" href=\"step-" + str(last['n']) + "/index.html\" target=\"_blank\" rel=\"noopener\">Open this page on its own</a> &middot; <a href=\"#details\" id=\"vdet\">Details for this step</a> &middot; "
+                    "Use the arrows, or the left and right arrow keys, to step through the project.</p>"
+                    "<noscript><p class=\"sub\">Without JavaScript, use the step links in the details below.</p></noscript></div>")
+        body.append("<h2 id=\"details\">Details, step by step</h2>" + COLOUR_KEY)
     for st in steps:
         h = st["head"]
         if st["kind"] == "before":
-            body.append(f"<section class=\"step\" id=\"s{st['n']}\"><h2>Before the kit</h2><p class=\"story\">The project as it stood before anyone installed anything: "
+            body.append(f"<details class=\"stepd\" id=\"d{st['n']}\"><summary>Before the kit</summary><section class=\"step\" id=\"s{st['n']}\"><p class=\"story\">The project as it stood before anyone installed anything: "
                         f"{len(st['commits'])} commit(s), up to <code>{esc(h['short'])}</code> on {esc(h['date'])} (\"{esc(h['subject'])}\"). Nothing here is the kit's yet.</p>"
-                        f"<details><summary>{len(st['files'])} files</summary><ul class=\"f\">" + "".join(f"<li>{esc(f)}</li>" for _, f in st["files"][:80]) + "</ul></details></section>")
+                        f"<details><summary>{len(st['files'])} files</summary><ul class=\"f\">" + "".join(f"<li>{esc(f)}</li>" for _, f in st["files"][:80]) + "</ul></details></section></details>")
             continue
         ep = st.get("episode")
         head = (f"Step {ep['id']}: {ep['title']}" if ep else h["subject"])
@@ -257,7 +324,7 @@ def render(m: dict, name: str, steps: list) -> str:
             items = groups[kind]
             return (f"<div><h4 class=\"k-{kind}\">{title} ({len(items)})</h4><ul class=\"f\">" + "".join(f"<li><span class=\"tag\">{esc(s)}</span>{esc(f)}</li>" for s, f in items[:40])
                     + (f"<li>... and {len(items) - 40} more</li>" if len(items) > 40 else "") + "</ul></div>") if items else ""
-        sec = [f"<section class=\"step\" id=\"s{st['n']}\"><h2>{esc(head)}</h2><p class=\"sub\">{esc(h['date'])} &middot; commit <code>{esc(h['short'])}</code> &middot; \"{esc(h['subject'])}\"</p>"]
+        sec = [f"<details class=\"stepd\" id=\"d{st['n']}\"><summary>{esc(head)}</summary><section class=\"step\" id=\"s{st['n']}\"><p class=\"sub\">{esc(h['date'])} &middot; commit <code>{esc(h['short'])}</code> &middot; \"{esc(h['subject'])}\"</p>"]
         if story:
             sec.append(f"<p class=\"story\">{esc(story)}</p>")
         sec.append("<div class=\"cols\">" + col("Your project", "project") + col("Your files, changed with approval", "touched") + col("Kit files", "kit") + col("Records", "records") + "</div>")
@@ -273,10 +340,12 @@ def render(m: dict, name: str, steps: list) -> str:
             sec.append("<p class=\"links\"><b>Open the viewer as it looked here:</b> " + "".join(f"<a href=\"step-{st['n']}/{p}.html\">{label}</a>" for p, label in PAGES) + "</p>")
         for label, png in st.get("shots", []):
             sec.append(f"<figure><img src=\"{esc(png)}\" alt=\"{esc(label)} page at step {st['n']}\"><figcaption class=\"sub\">{esc(label)}</figcaption></figure>")
-        sec.append("</section>")
+        sec.append("</section></details>")
         body.append("".join(sec))
+    if vsteps:
+        body.append("<script type=\"application/json\" id=\"tour-data\">" + json.dumps(data).replace("</", "<\\/") + "</script><script>" + SCRIPT + "</script>")
     return (f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{esc(title)}</title>"
-            f"<style>{CSS}</style></head><body><header><nav><b>{esc(m['demo'])}</b><a href=\"#s{steps[0]['n']}\">Start</a></nav></header><main>{''.join(body)}</main>"
+            f"<style>{CSS}</style></head><body><header><nav><b>{esc(m['demo'])}</b><a href=\"#vw\">Viewer</a><a href=\"#details\">Details</a></nav></header><main>{''.join(body)}</main>"
             f"<footer>Generated by demos/make_tour.py from a {'live-run' if m.get('mode') == 'live' else 'scripted'} demo (kit commit {esc(m.get('kit_commit', '?'))}). {'Usage is from the agent' + chr(39) + 's own transcripts.' if m.get('mode') == 'live' else 'Synthetic usage; nothing here was run by an agent.'}</footer></body></html>")
 
 
