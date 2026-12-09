@@ -130,21 +130,21 @@ table.stack { min-width: 0; }
 <section aria-labelledby="why">
   <h2 id="why">Why collab-logs exists</h2>
   <ul class="pairs">
-    <li><b>Nothing is shared.</b> An agent forgets everything when its session ends, and its chat history belongs to one tool on one machine.
-      <ul><li>The memory lives in the repo as plain files that any person or agent can read. It travels with the code through Git and is reviewed like code.</li></ul></li>
-    <li><b>Notes have no common shape, and decisions get made twice.</b>
-      <ul><li>One task document per task has the same sections: goal, plan, what was tried, result, and decisions and dead ends. A one-line LOG says which document to open, so a reader scans a short index and opens only what they need.</li></ul></li>
-    <li><b>No one can say who did what, or how much model usage it took.</b>
-      <ul><li>Records say who: agent, model and person, or <code>unknown</code> when that cannot be told. The ledger counts calls and tokens per task, agent and person. It holds numbers only, never a conversation.</li></ul></li>
-    <li><b>Reminders get ignored.</b>
-      <ul><li>Instructions say what to write. Hooks check selected signs that a step may be missing, so the routine does not rest on memory alone.</li></ul></li>
+    <li><b>Context is not shared.</b> An agent does not remember a session after it ends, and its chat history stays with one tool on one machine.
+      <ul><li>The memory is kept in the repo as plain files that any person or agent can read. It moves with the code through Git and can be reviewed like code.</li></ul></li>
+    <li><b>Notes have no common structure, and decisions are not tracked.</b>
+      <ul><li>Each task has one task document with the same sections: goal, plan, what was tried, result, and decisions and dead ends. A one-line LOG entry points to the document, so a reader can scan a short index and open only the documents they need.</li></ul></li>
+    <li><b>Model usage is hard to see in one place, and records do not say who did the work.</b>
+      <ul><li>Each record names the agent, model and person, or <code>unknown</code> when this cannot be determined. The ledger counts calls and tokens per task, agent and person. It contains numbers only, not conversations.</li></ul></li>
+    <li><b>Agents often ignore reminders, and people forget to give them.</b>
+      <ul><li>Instructions say what to write. Hooks check for signs that a step is missing, so the routine does not depend on someone remembering.</li></ul></li>
   </ul>
-  <p>For setup you need macOS or Linux, Python 3.9 or newer (standard library only), git, and <code>jq</code> for the Claude Stop hook. Windows is untested.</p>
+  <p>Requirements: macOS or Linux, Python 3.9 or newer (standard library only), git, and <code>jq</code> for the Claude Stop hook. Windows has not been tested.</p>
 </section>
 
 <section aria-labelledby="read">
   <h2 id="read">What to read and where to write</h2>
-  <p>Seven kinds of record answer seven questions. Paths are the defaults and can be changed in <code>collab.toml</code>.</p>
+  <p>The records fall into seven kinds, each answering one question. The paths are defaults and can be changed in <code>collab.toml</code>.</p>
   <div class="panel">
     <table class="stack">
       <thead><tr><th>Record</th><th>Question it answers</th><th>Default location</th><th>Written by</th></tr></thead>
@@ -159,7 +159,7 @@ table.stack { min-width: 0; }
       </tbody>
     </table>
   </div>
-  <p>The <b>task ID</b> (a slug such as <code>2026-12-08-fix-dates</code>) joins them. Every LOG row, commit, journal event and ledger row points at one, so from any of them you can reach the task document. LOG, task document and queue are separate on purpose: the LOG stays short enough to scan, the task document holds the detail, and the queue says what is still open.</p>
+  <p>The <b>task ID</b> (a slug such as <code>2026-12-08-fix-dates</code>) joins them. Every LOG row, commit, journal event and ledger row refers to one, so the task document can be reached from any of them. The LOG, task documents and queue are kept separate: the LOG stays short enough to scan, the task document holds the detail, and the queue lists what is still open.</p>
   <div class="panel" style="margin-top:12px">
   <svg viewBox="0 0 1000 630" role="img" aria-labelledby="tr sr">
     <title id="tr">How the memory structures relate to a task</title>
@@ -237,17 +237,17 @@ table.stack { min-width: 0; }
       </tbody>
     </table>
   </div>
-  <p><b>What is manual and what is automatic.</b> The agent or person supplies the plan and the explanation. Hooks collect counts and check selected conditions; they do not establish that an explanation is complete or correct. The kit has four layers because each covers a weakness of the one before:</p>
+  <p><b>What is manual and what is automatic.</b> The agent or person supplies the plan and the explanation. Hooks collect counts and check selected conditions; they do not establish that an explanation is complete or correct. The kit has four layers, each covering a limitation of the one before:</p>
   <ul class="path">
     <li><b>Instructions</b> (<code>AGENTS.md</code>, <code>PROTOCOL.md</code>) say what to do and why. They depend on the agent following them.</li>
-    <li><b>Programs</b> (<code>kit/tools/</code>) do the exact work the same way each time: create a document, write a row, count calls, find out who is acting.</li>
-    <li><b>Hooks</b> run on an event with nobody having to remember. Claude Code has session and turn hooks. This kit&rsquo;s Codex integration relies on the git hooks, so Codex sessions are collected at commit time, as are a person&rsquo;s. Hook failures are written to <code>.collab/hook_errors.log</code> and never fail a commit or a session.</li>
-    <li><b>Checks you can run</b> (<code>doctor</code>, <code>status</code>, the viewer) look at the records afterwards and say what drifted. They write nothing.</li>
+    <li><b>Programs</b> (<code>kit/tools/</code>) perform fixed tasks the same way each time: create a document, write a row, count calls, determine who is acting.</li>
+    <li><b>Hooks</b> run automatically when an event occurs, so nobody has to remember to run them. Claude Code has session and turn hooks. This kit&rsquo;s Codex integration relies on the git hooks, so Codex sessions are collected at commit time, as are a person&rsquo;s. Hook failures are written to <code>.collab/hook_errors.log</code> and never fail a commit or a session.</li>
+    <li><b>Checks you can run</b> (<code>doctor</code>, <code>status</code>, the viewer) examine the records afterwards and report where they differ from the routine. They do not write anything.</li>
   </ul>
   <p>Git checks warn by default and block only if <code>log.enforce</code> is on. The Claude Stop reminder can block once on its own when a production write happened today and the LOG has no row for today.</p>
   <h3 style="margin-top:14px">Who did it, and how usage is attributed</h3>
-  <p>The LOG&rsquo;s <code>By</code> cell reads, for example, <code>claude/claude-sonnet-5-5 &middot; Ana</code> or <code>human &middot; Ana</code>. The kit detects the agent from the running process, then the agent&rsquo;s session variables, then its transcript, and says <code>unknown</code> rather than guessing. Rows drafted later from history are labelled <code>inferred</code> and say <code>backfill</code> or <code>harvest</code>; the person named is the one who accepted them, not necessarily who did the original work.</p>
-  <p>Usage tools read the agent&rsquo;s local transcripts, copy no text, and assign each call to a task from the journal by its timestamp and session. A call with no matching active task is labelled <code>unassigned</code>. The ledger measures model usage; it does not establish task quality, human effort or a bill.</p>
+  <p>The LOG&rsquo;s <code>By</code> cell reads, for example, <code>claude/claude-sonnet-5-5 &middot; Ana</code> or <code>human &middot; Ana</code>. The kit determines the agent from the running process, then the agent&rsquo;s session variables, then its transcript, and reports <code>unknown</code> when it cannot tell. Rows drafted later from history are labelled <code>inferred</code> and say <code>backfill</code> or <code>harvest</code>; the person named is the one who accepted them, not necessarily who did the original work.</p>
+  <p>Usage tools read the agent&rsquo;s local transcripts, copy no text, and assign each call to a task from the journal by its timestamp and session. A call with no matching active task is labelled <code>unassigned</code>. The viewer shows such calls under the task of the same session when there is one, marked <code>inferred</code>; the ledger files are not changed. The ledger measures model usage; it does not measure task quality, human effort or cost.</p>
 </section>
 
 <section aria-labelledby="share">
@@ -259,7 +259,7 @@ table.stack { min-width: 0; }
       <tbody>
         <tr><td>Usage ledger, task journal</td><td data-h="Writes">One person each</td><td data-h="Conflicts">A file per person (and per month for the ledger), so people do not contend; readers take all of them.</td></tr>
         <tr><td><code>LOG.md</code></td><td data-h="Writes">Everyone, appending</td><td data-h="Conflicts"><code>merge=union</code> in <code>.gitattributes</code> (proposed at install, applied on approval) keeps both sides&rsquo; appended lines.</td></tr>
-        <tr><td>Queue, task documents</td><td data-h="Writes">Anyone, editing</td><td data-h="Conflicts">Ordinary review. Shared edits still need a human look.</td></tr>
+        <tr><td>Queue, task documents</td><td data-h="Writes">Anyone, editing</td><td data-h="Conflicts">Normal review. Edits to shared files still need to be checked by a person.</td></tr>
         <tr><td>Rules files the kit owns</td><td data-h="Writes">The kit, on upgrade</td><td data-h="Conflicts">An upgrade is its own commit or pull request.</td></tr>
       </tbody>
     </table>
@@ -316,7 +316,7 @@ table.stack { min-width: 0; }
 
 <section aria-labelledby="adopt">
   <h2 id="adopt">Adopting and maintaining the kit</h2>
-  <p>Installation preserves existing files and proposes changes to project-owned integration files (<code>AGENTS.md</code>, hooks, Claude settings, ignore rules); each proposal is accepted one by one. An existing project is brought in once, in steps where a person decides (orange):</p>
+  <p>Installation preserves existing files and proposes changes to project-owned integration files (<code>AGENTS.md</code>, hooks, Claude settings, ignore rules); each proposal is accepted one by one. An existing project is brought in once, in the steps below. Steps with an orange border need a person&rsquo;s decision:</p>
   <div class="strip">
     <div><b>1. Install</b>Adds files. If a LOG or queue already has the standard name, the kit uses <code>LOG_kit_1.md</code>.</div>
     <div class="who"><b>2. Approve the touch points</b>Each change to a file you own.</div>
@@ -338,13 +338,13 @@ table.stack { min-width: 0; }
 <section aria-labelledby="limits">
   <h2 id="limits">Limits and next steps</h2>
   <ul class="path">
-    <li><b>Overhead.</b> Every task gets a document and a LOG row, including housekeeping. If a team finds that too heavy the rule can be relaxed; it was kept after a live run showed an agent doing a task and leaving no row.</li>
-    <li><b>The checks are reminders, not proof.</b> Agents can still skip a step. A hook can check that a row exists and is well formed, not that it is true. The daily check notices a missing row for a day, not for each task; <code>doctor</code> also lists closed tasks with no row, rows that point at a missing document, and task IDs used twice.</li>
-    <li><b>Counting can undercount quietly in one case:</b> if an agent renames the transcript event the kit reads, the Codex adapter reads zero calls without an error (queue row S7). Contract tests catch a change only after it happens.</li>
-    <li><b>Concurrent writes.</b> Ledger and <code>log_row.py</code> writes are locked on one machine (macOS and Linux). Backfill acceptance rewrites the LOG without that lock, so do not run it while an agent is adding rows. Across machines, Git merges the files.</li>
+    <li><b>Overhead.</b> Every task gets a document and a LOG row, including housekeeping. If a team finds this too heavy, the rule can be relaxed. It was kept because a live run showed an agent completing a task without leaving a row.</li>
+    <li><b>The checks are not proof.</b> Agents can still skip a step. A hook can check that a row exists and is well formed, but not that its content is true. The daily check notices a missing row for a day, not for each task; <code>doctor</code> also lists closed tasks with no row, rows that point at a missing document, and task IDs used twice.</li>
+    <li><b>Usage can be undercounted without an error in one case.</b> If Codex renames the transcript event the kit reads, the adapter reads zero calls and reports no error (queue row S7). The contract tests detect a change only after it has happened.</li>
+    <li><b>Concurrent writes.</b> Ledger and <code>log_row.py</code> writes are locked on one machine (macOS and Linux). Backfill acceptance rewrites the LOG without that lock, so avoid running it while an agent is adding rows. Across machines, Git merges the files.</li>
     <li><b>Network and privacy.</b> The record tools run locally and do not push to a remote. Coding agents use their configured providers, and agent-assisted history work you approve at Gate A sends the content of the approved sources to a provider.</li>
     <li><b>Setup per clone.</b> Hooks need <code>core.hooksPath</code>, and Claude Code needs to approve the project&rsquo;s hooks. <code>doctor</code> checks both.</li>
-    <li><b>Evidence is small.</b> The kit was tried on three generated demos, which Claude and Codex have worked (the command-line tool by hand in interactive sessions), and not yet on a real team&rsquo;s project.</li>
+    <li><b>Limited evidence.</b> The kit was tried on three generated demos, which Claude and Codex have worked (the command-line tool by hand in interactive sessions), and not yet on a real team&rsquo;s project.</li>
   </ul>
   <h3 style="margin-top:14px">Where to go next</h3>
   <ul class="path">
@@ -431,7 +431,7 @@ table.stack { min-width: 0; }
   
     <p class="todo">Hooks and settings live in <code>kit/hooks/</code> (Claude Code scripts), <code>kit/githooks/</code> (<code>pre-commit</code>, <code>prepare-commit-msg</code>) and <code>kit/claude/settings.json</code>. Templates in <code>kit/templates/</code> become the rules files.</p></details>
   <details><summary>How the kit finds out who is acting</summary>
-    <p>Order of trust: a person&rsquo;s statement (<code>COLLAB_WHO</code>), the nearest <code>claude</code> or <code>codex</code> process, the agent&rsquo;s session variables, then the transcript for the model. An agent&rsquo;s own declaration fills a gap and never overrides what was detected. Every commit gets <code>Agent:</code> and <code>User:</code> lines, and <code>doctor</code> compares a row&rsquo;s <code>By</code> cell with the line on the commit that added it. A commit made by a person proves nothing about the row. The trailer comes from the process that runs the commit. In headless Codex runs, <code>.git</code> was read-only, so the agent could not commit and the trailer came from whoever committed next; an interactive Codex session committed for itself. Either way, the LOG cell says who did the work. See DESIGN 6.10 for the dated observations.</p></details>
+    <p>Order of trust: a person&rsquo;s statement (<code>COLLAB_WHO</code>), the nearest <code>claude</code> or <code>codex</code> process, the agent&rsquo;s session variables, then the transcript for the model. An agent&rsquo;s own declaration fills a gap and never overrides what was detected. Every commit gets <code>Agent:</code> and <code>User:</code> lines, and <code>doctor</code> compares a row&rsquo;s <code>By</code> cell with the line on the commit that added it. A commit made by a person says nothing about who wrote the row. The trailer comes from the process that runs the commit. In headless Codex runs, <code>.git</code> was read-only, so the agent could not commit and the trailer came from whoever committed next; an interactive Codex session committed for itself. Either way, the LOG cell says who did the work. See DESIGN 6.10 for the dated observations.</p></details>
 </section>
 
 </main>
