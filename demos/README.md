@@ -1,7 +1,7 @@
 # demos/
 
 Recipes that generate small, self-contained demo repos (DESIGN sections 9 and 4.1a). The point of a demo is for a person to see what to expect, so each can also be turned into a
-click-through **tour** (`make_tour.py`, see `SCREENCAST.md`). **C** `tidy_shop` is a retrofit: a project with 21 commits, a hand-written LOG, `AGENTS.md` and its own hooks, into which the kit is
+click-through **tour** (`make_tour.py`). **C** `tidy_shop` is a retrofit: a project with 21 commits, a hand-written LOG, `AGENTS.md` and its own hooks, into which the kit is
 adopted step by step. **A** `bike_share`, a seeded data pipeline with a static site (traps: a trip in two
 files, malformed rows, local vs UTC month bucketing; a production write behind a backup), and **B** `csvpeek`, a CSV summarizer CLI with tests (task docs, a Codex
 handoff, no production write).
@@ -31,9 +31,6 @@ A recipe is inputs only: `recipe.py` (the episodes, with the project's code embe
 (the answer key). Generated demo repos live **outside** this repository, because the ledger counts sessions by launch directory; this folder must never hold the
 output of a run. `examples/` holds a worked task doc with invented content: a sample, not a record.
 
-Tests: `python3 -m unittest discover -s demos/tests` (Z1, Z7, safety, check_demo, `--at-episode`, the retrofit demo and the tour). Z6, the extractability dry run
-(`python3 demos/z6_extractability.py`, or `COLLAB_SLOW=1` with the tests), clones the committed history, splits `kit/` with `git subtree split`, runs the kit's tests on
-the copy and builds both demos from it.
+Tests: `python3 -m unittest discover -s demos/tests` (Z1, Z7, safety, check_demo, `--at-episode`, the retrofit demo and the tour).
 
-**Separate repo.** The demos are meant to live in their own repository, built from the kit: `git subtree split --prefix=demos` gives it with history. Nothing here depends on this repo's
-`plan/` or `docs/`; `make_demo.py --kit` takes any kit source folder.
+**Where they live.** The demos stay in this repository. Nothing here depends on this repo's `plan/` or `docs/`, and `make_demo.py --kit` takes any kit source folder, so they could move to their own repository later (`git subtree split --prefix=demos`).

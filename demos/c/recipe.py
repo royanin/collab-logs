@@ -268,7 +268,7 @@ def ep1(ctx):
     ctx.at("2026-03-16", "09:00")
     ctx.git("checkout", "-q", "-b", "collab/adopt")
     ctx.run(sys.executable, ctx.kit / "tools" / "adopt.py", "install", "--target", ".", "--project", NAME)
-    ctx.commit("Install collab kit (files only, nothing of the project's changed)")
+    ctx.commit("Install the kit (files only, nothing of the project's changed)")
 
 
 def ep2(ctx):
@@ -482,7 +482,7 @@ LIVE = {
     "files": {"PLAN.md": PLAN},
     "observe": live_observe,
     "steps": [
-        {"id": 1, "kind": "person", "title": "Install the kit on a branch", "commit": "Install collab kit (files only)",
+        {"id": 1, "kind": "person", "title": "Install the kit on a branch", "commit": "Install the kit (files only)",
          "story": "You install the kit on a branch. The standard LOG name is taken, so the kit leaves your LOG alone and uses plan/LOG_kit_1.md.",
          "run": lambda run: (run.git("checkout", "-q", "-b", "collab/adopt"), run.sh(sys.executable, run.kit / "tools" / "adopt.py", "install", "--target", ".", "--project", NAME))},
         {"id": 2, "kind": "person", "title": "Approve the touch points", "commit": "Apply the approved touch points",

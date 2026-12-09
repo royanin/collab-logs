@@ -241,7 +241,7 @@ def setup_text(name: str, out: Path, live: dict) -> str:
     for st in live["steps"]:
         what = st.get("prompt") if st["kind"] == "agent" else st.get("story", "")
         lines += [f"Step {st['id']}  [{st['kind']}]  {st['title']}", f"    {what}", ""]
-    lines += ["Steps marked [person] are yours: the live runner does them from the command line (see demos/SCREENCAST.md for the commands and the consent pages).",
+    lines += ["Steps marked [person] are yours: the live runner does them from the command line (see demos/c/QUICKSTART.md for the commands and the consent pages).",
               "Nothing here is recorded as a live run; there is no report. `git log` and the viewer show what happened."]
     return "\n".join(lines)
 

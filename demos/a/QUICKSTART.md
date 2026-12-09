@@ -6,10 +6,10 @@ It takes about 30 minutes and uses your own Claude Code or Codex usage (a few mi
 
 ## 1. Make the starting project
 
-`COLLAB_KIT` is wherever you cloned collab-kit.
+`COLLAB_KIT` is wherever you cloned collab-logs.
 
 ```
-export COLLAB_KIT=~/path/to/collab-kit
+export COLLAB_KIT=~/path/to/collab-logs
 python3 $COLLAB_KIT/demos/make_demo.py a --out ~/my-bike-share --no-kit
 cd ~/my-bike-share
 ```

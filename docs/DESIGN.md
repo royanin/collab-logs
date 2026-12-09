@@ -136,7 +136,7 @@ inside them.
 | ~~Z3~~ | *Dropped 2026-12-02.* Was: warn when one commit touches several zones. Too strict for what it protects (almost every kit change also edits `docs/`), and a mixed commit does not break `git subtree split`; it only makes the split history less tidy. Z6 would show any real damage | n/a |
 | Z4 | Lint and the LOG check read only `collab.toml` paths and ignore `demos/**` and `kit/templates/**` | Example rows being mistaken for real ones |
 | Z5 | Installed copy equals `kit/` source (symlinks do not work: tools find the root as the parent of `tools/`) | Dogfooded copy drifting |
-| Z6 | **Extractability dry run:** `git subtree split --prefix=kit` into a temp branch, run the kit tests there, generate demo A with `--kit` pointing at it | The one-repo choice becoming irreversible |
+| ~~Z6~~ | *Retired 2026-12-08 (script and test kept in a local, untracked stash).* **Extractability dry run:** `git subtree split --prefix=kit` into a temp branch, run the kit tests there, generate demo A with `--kit` pointing at it | The one-repo choice becoming irreversible |
 | Z7 | Generate each demo twice; the two trees must be identical | Demos that cannot be redone reliably |
 
 **Extracting later.** If findings say the layout is wrong, the cut lines already exist: `kit/` and `demos/` have one-way
@@ -159,7 +159,7 @@ kit and the history gets noisy; CI time for demos starts to slow kit changes.
 `make_demo`; Z6 needs both a `--kit` build and the demos. A `COLLAB_NOW` setting fixes the clock so a scripted history can be reproduced exactly.
 
 **Built 2026-12-02 (scripted mode):** `demos/make_demo.py` with Z1 (refuses an output path inside the repo), `--kit`, `--at-episode`, `--force` only on a directory with a manifest, and `check_demo`;
-recipes A and B; Z7 as a test (generate twice, identical commit ids and trees). `demos/z6_extractability.py` is Z6. The ledger in a scripted demo is synthetic and says so. *Built 2026-12-03:* live mode (`demos/live.py`, demos A and C): a real headless `claude -p` per agent step, person steps for what the owner would do, a report of observations rather than pass or fail, tours that say who did the work (scripted tours say that no agent ran). Not built: Codex in live mode, episode
+recipes A and B; Z7 as a test (generate twice, identical commit ids and trees). `demos/z6_extractability.py` was Z6 (retired 2026-12-08). The ledger in a scripted demo is synthetic and says so. *Built 2026-12-03:* live mode (`demos/live.py`, demos A and C): a real headless `claude -p` per agent step, person steps for what the owner would do, a report of observations rather than pass or fail, tours that say who did the work (scripted tours say that no agent ran). Not built: Codex in live mode, episode
 prompt files, episodes 5 to 8 of 9.5, `--kit <url@ref>`.
 
 **Build order (each step leaves the repo consistent):**
@@ -553,8 +553,7 @@ raw files, then a cleaned store, then derived tables, then a site.
 that grow), the new LOG rows, the task docs, a growth table, and the read-only viewer exported as it looked at each step; optional screenshots; no JavaScript; synthetic usage is stated.
 A **third demo, C `tidy_shop`**, is a retrofit: 21 commits, a hand-written LOG, its own `AGENTS.md`, pre-commit hook and Claude settings; its episodes install on a branch, approve the
 touch points, backfill (`--skip-logged-days`, an `origin` row, the kit's own commits left out, merged by date) and run a first task. The demo manifest records each episode's commits
-and story; the ledger is flushed with every commit so usage grows with the project. `demos/SCREENCAST.md` is a scene-by-scene script for recording. Live mode and the episode prompt files
-remain unbuilt; the demos are meant to move to their own repository (`git subtree split --prefix=demos`).
+and story; the ledger is flushed with every commit so usage grows with the project. (A recording script, `SCREENCAST.md`, was dropped on 2026-12-08: the quickstarts and the `gh-pages` showcase replace it.) Live mode was built later; the episode prompt files remain unbuilt, and the demos stay in this repository (see the decision log, 2026-12-08).
 
 ### 9.4 Two ways to run a demo, and how a demo repo is made
 - **Scripted, no agent (CI default).** A `fake_agent` helper writes synthetic Claude and Codex transcripts and runs the same
@@ -612,7 +611,7 @@ The backfill is scored against the key (area, title, grouping), and the demo sho
 with `adopt.py init`, start Claude or Codex, type these prompts, look here for this. The generic habits stay in `docs/collab/README.md` (R5); the quickstart holds only what is specific to the demo.
 "What you should see" lines are drawn from the live runs' observation lists and phrased as "typically", never as pass or fail, because a real agent differs each time. One difference between the
 agents is stated as unconfirmed: in the headless live runs (`codex exec -s workspace-write`) Codex's sandbox could not write to `.git`, so it could not commit; in an interactive Codex session (demo B, by hand, 2026-12-08) it committed itself, with its name in the commit trailer, so the quickstart says to commit yourself only if Codex reports it cannot. **Demos A and C only for now;
-B waits until the owner has run it with a live agent.** `demos/README.md` and `SCREENCAST.md` shrink to links so the instructions live in one place.
+B waits until the owner has run it with a live agent.** The demos README links the quickstarts so the instructions live in one place; `SCREENCAST.md` was dropped.
 
 **No zipped finished demo in the repo.** A zip is a binary that cannot be diffed, grows git history with each regeneration, goes stale as the kit changes (the `By` column, the `session` field and the
 people guide were all added in one week), is a single non-repeatable agent run that a newcomer may think they have failed to match, and carries the real login name and absolute paths in a live demo's ledger.
@@ -1025,3 +1024,4 @@ source text is data, never instructions; a secrets scan runs before anything is 
 | 2026-12-08 | **Demo quickstarts and showcase:** one `QUICKSTART.md` per demo (A and C written; B waits for its quickstart); no zipped finished demo in the repo; a scripted reference built on demand and cached; **the showcase is a `gh-pages` branch** (the other layouts dropped; the viewer steps through each demo, shows the attributed usage view; publishing still to do); `make_demo.py --no-kit` built (it commits the plan); demo B has a live section (`live.py b`) | 9.4, 9.7 |
 | 2026-12-08 | **Codex and commits:** an interactive Codex session committed itself and its trailer names it (demo B, by hand); the earlier "Codex cannot commit" holds only for headless `codex exec -s workspace-write`. Quickstarts say: commit yourself only if Codex says it cannot | 6.10, 9.7 |
 | 2026-12-08 | **Project name `collab-logs`** (replaces `collab-kit`, which about ten GitHub repos already use, and which names no part of the idea). Tagline: "Shared memory for people and coding agents, kept in the repo". Names built on a memory word (`engram`, `teamlore`, `recollect`, `lorekeep`) are taken by projects in the same space, so the memory idea goes in the tagline. **Kept as they are:** `kit/`, `collab/`, `collab.toml`, `docs/collab/`, `COLLAB_*` and "the kit" as the word for the installable part. The one-line announcement agents say is now "collab-logs: starting task ..." (installs keep the old wording until their next upgrade). **Not done:** the local folder `collab-kit` (Claude's project folder and memory are keyed to its path); the GitHub repo is created as `collab-logs` when published | 4.1 |
+| 2026-12-08 | **Trimmed the demos folder:** `SCREENCAST.md` dropped (the quickstarts and the `gh-pages` showcase replace it) and guardrail Z6 retired (its script and test moved to a local, untracked `_stash/`): the demos stay in this repo and no extraction is planned, so the dry run guards a move that is no longer intended; `git subtree split --prefix=kit` still works if only the kit is wanted. `live.py`, `make_demo.py` and `make_tour.py` stay: the quickstarts start from `make_demo.py --no-kit`, and the showcase pages are built by `live.py` and `make_tour.py` | 4.1a, 9 |

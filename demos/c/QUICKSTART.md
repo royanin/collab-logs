@@ -6,10 +6,10 @@ It takes about an hour and uses your own Claude Code or Codex usage for the agen
 
 ## 1. Make the starting project
 
-`COLLAB_KIT` is wherever you cloned collab-kit.
+`COLLAB_KIT` is wherever you cloned collab-logs.
 
 ```
-export COLLAB_KIT=~/path/to/collab-kit
+export COLLAB_KIT=~/path/to/collab-logs
 python3 $COLLAB_KIT/demos/make_demo.py c --out ~/my-tidy-shop --no-kit
 cd ~/my-tidy-shop
 git log --oneline | wc -l        # 21 commits; the kit is not in it
@@ -20,7 +20,7 @@ git log --oneline | wc -l        # 21 commits; the kit is not in it
 ```
 git switch -c collab/adopt
 python3 $COLLAB_KIT/kit/tools/adopt.py install --target . --project tidy_shop
-git add -A && git commit -m "Install collab kit (files only)"
+git add -A && git commit -m "Install the kit (files only)"
 ```
 
 **What you should see.** The installer adds only new files. It prints `NAME TAKEN: plan/LOG.md is the project's own log` and says the kit uses `plan/LOG_kit_1.md` instead, so your LOG is never read or changed. It lists five **touch points**, which are changes to files you own, and it writes none of them yet: `AGENTS.md`, `.claude/settings.json`, `.githooks/pre-commit`, `.gitignore` and `.gitattributes`.

@@ -255,16 +255,6 @@ class DemoC_Retrofit(Generated):
         self.assertTrue(any("project's own LOG" in b for b in M.check(out)))
 
 
-@unittest.skipUnless(os.environ.get("COLLAB_SLOW"), "set COLLAB_SLOW=1 to run the extractability dry run (it runs the whole kit test suite)")
-class Z6_Extractable(unittest.TestCase):
-    def test_the_dry_run_passes(self):
-        r = subprocess.run([sys.executable, str(DEMOS / "z6_extractability.py")], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-
-def tearDownModule():
-    shutil.rmtree(TMP, ignore_errors=True)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,7 +33,7 @@ Read the preflight and the inventory. Note: which of your files it found, whethe
 ```
 git switch -c collab/adopt
 python3 $COLLAB_KIT/kit/tools/adopt.py install --target . --project your-project
-git add -A && git commit -m "Install collab kit (files only)"
+git add -A && git commit -m "Install the kit (files only)"
 ```
 
 Only new files should appear (`git show --stat`). Anything that changes or deletes a file of yours is a finding.
@@ -86,16 +86,16 @@ git diff --stat; python3 collab/doctor.py; python3 collab/status.py
 **B. Your own project with an older kit.** Install an older kit into a copy first, then upgrade it with the current one.
 
 ```
-git -C $COLLAB_KIT worktree add ~/collab-kit-old ce5b977          # the kit as of this morning, before the review fixes
+git -C $COLLAB_KIT worktree add ~/collab-logs-old ce5b977          # the kit as of this morning, before the review fixes
 cd ~/collab-trials/your-project                                    # the W1 copy, or a fresh copy
-python3 ~/collab-kit-old/kit/tools/adopt.py init --target . --project your-project    # or the install, approve, apply steps from W1
+python3 ~/collab-logs-old/kit/tools/adopt.py init --target . --project your-project    # or the install, approve, apply steps from W1
 git add -A && git commit -m "Older kit"
 git switch -c collab/upgrade
 python3 $COLLAB_KIT/kit/tools/adopt.py upgrade --target . --dry-run
 python3 $COLLAB_KIT/kit/tools/adopt.py upgrade --target .
 ```
 
-When done: `git -C $COLLAB_KIT worktree remove ~/collab-kit-old`.
+When done: `git -C $COLLAB_KIT worktree remove ~/collab-logs-old`.
 
 **C. An edited kit file.** Before the upgrade, add a comment to `collab/task.py` in the copy. The upgrade should leave your edit alone and write the new version beside it as `task.py.new`.
 
