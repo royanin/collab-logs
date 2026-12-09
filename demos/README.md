@@ -12,6 +12,8 @@ handoff, no production write).
     python3 demos/make_demo.py a --out DIR --kit /path/to/kit    # build from any kit source folder (it holds tools/adopt.py)
     python3 demos/make_tour.py DEMO_DIR --out TOUR_DIR [--screenshots]   # a click-through page: the project and its records, step by step
 
+**To run a demo yourself with your own agent, start from the quickstarts:** [`a/QUICKSTART.md`](a/QUICKSTART.md) (a new project) and [`c/QUICKSTART.md`](c/QUICKSTART.md) (adding the kit to an existing one). Demo B has no quickstart yet.
+
 This is the **scripted** mode: no agent runs; the history is replayed with a fixed clock and identity (the same inputs give an identical repo, guardrail Z7), the
 kit is installed with `adopt.py init`, and the usage ledger is **synthetic** (session ids start with `demo-`; the manifest says so). A scripted demo shows the **shape** of the records; no agent ran, and its tour says so. For what a real agent does with the kit there is **live mode**:
 

@@ -9,7 +9,7 @@ contains `.demo-manifest.json`). `--kit` is a kit source folder (it holds `tools
 episodes before N, so the repo stands as it was before episode N. This is the scripted mode: no agent runs; the usage ledger is synthetic and marked so
 (session ids start with `demo-`). Generated repos are disposable.
 `--no-kit` stops at the project as it stood before the kit (the baseline commit; for a retrofit recipe, its own history): no kit, no manifest, no fixed identity,
-so a person installs the kit themselves with `adopt.py init`, as the demo quickstarts say."""
+so a person installs the kit themselves with `adopt.py init`, as the demo quickstarts say. A demo that has a live plan (`LIVE["files"]`, for example `PLAN.md`) gets it as one more commit, because the quickstart prompts point at it."""
 from __future__ import annotations
 
 import argparse
@@ -213,6 +213,11 @@ def make(name: str, out: Path, kit: Path | None = None, seed: int = 7, at_episod
     if no_kit:
         if not getattr(mod, "RETROFIT", False):
             ctx.commit("Baseline: the project before the kit")
+        plan = getattr(mod, "LIVE", {}).get("files", {})                       # the plan the quickstart's prompts point at: part of the project, not of the kit
+        if plan:
+            for rel, text in plan.items():
+                ctx.write(rel, text)
+            ctx.commit("Add the plan")
         ctx.git("config", "--unset", "user.name")                                # the person's own git identity applies from here
         ctx.git("config", "--unset", "user.email")
         return out

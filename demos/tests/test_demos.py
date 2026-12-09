@@ -68,6 +68,7 @@ class Safety(Generated):
             self.assertFalse((d / M.MANIFEST).exists())
             self.assertFalse((d / "collab.toml").exists())
             self.assertFalse((d / "docs" / "collab").exists())
+            self.assertTrue((d / "PLAN.md").is_file())                              # the quickstarts' prompts point at the plan
             self.assertEqual(subprocess.run(["git", "config", "--local", "user.name"], cwd=d, capture_output=True).returncode, 1)
             self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=d, capture_output=True, text=True).stdout, "")
 
