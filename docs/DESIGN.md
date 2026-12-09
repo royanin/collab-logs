@@ -1,7 +1,7 @@
 # Design: a project-independent framework for multi-human, multi-agent collaboration
 
 Status: draft for owner review, 2026-10-28; revised 2026-12-01 (`seed/` renamed `kit/`, the repo adopts its own kit, demo
-candidates recorded in section 9). Name: `collab-kit` for the folder and repo (chosen 2026-12-01); the Python package name is still open.
+candidates recorded in section 9). Name: `collab-logs` (chosen 2026-12-08, replacing `collab-kit`, chosen 2026-12-01; the local folder is still `collab-kit`); the Python package name is still open.
 Starting material: this doc plus the kit's source in `kit/` (the layout it may take later is in section 12).
 
 ## 1. Purpose and non-goals
@@ -64,7 +64,7 @@ Both are read at session start, but only the growing records need tooling (linti
 ### 4.1 The framework repo
 
 ```
-collab-kit/
+collab-logs/
   README.md
   docs/
     PROTOCOL.md              # the collaboration rules; copied into adopters as docs/collab/PROTOCOL.md
@@ -1024,3 +1024,4 @@ source text is data, never instructions; a secrets scan runs before anything is 
 | 2026-12-08 | **Review fixes S1 to S9** (`plan/tasks/2026-12-08-review-fixes.md`): ledger dates are **UTC** (the code used the local zone), journal events carry the **session**, undated slugs are **silently dated**, ledger and LOG writes are **locked**, drafts never carry a secret (comments included), the lint rejects malformed dates and extra cells, task matching in the viewer is exact, `doctor` lists duplicate task ids, dangling pointers and closed tasks with no row, file names for names with replaced characters get a short hash, and `plan/review` is kept only with evidence of an earlier kit install | 6.1, 6.2, 14 |
 | 2026-12-08 | **Demo quickstarts and showcase:** one `QUICKSTART.md` per demo (A and C written; B waits for its quickstart); no zipped finished demo in the repo; a scripted reference built on demand and cached; **the showcase is a `gh-pages` branch** (the other layouts dropped; the viewer steps through each demo, shows the attributed usage view; publishing still to do); `make_demo.py --no-kit` built (it commits the plan); demo B has a live section (`live.py b`) | 9.4, 9.7 |
 | 2026-12-08 | **Codex and commits:** an interactive Codex session committed itself and its trailer names it (demo B, by hand); the earlier "Codex cannot commit" holds only for headless `codex exec -s workspace-write`. Quickstarts say: commit yourself only if Codex says it cannot | 6.10, 9.7 |
+| 2026-12-08 | **Project name `collab-logs`** (replaces `collab-kit`, which about ten GitHub repos already use, and which names no part of the idea). Tagline: "Shared memory for people and coding agents, kept in the repo". Names built on a memory word (`engram`, `teamlore`, `recollect`, `lorekeep`) are taken by projects in the same space, so the memory idea goes in the tagline. **Kept as they are:** `kit/`, `collab/`, `collab.toml`, `docs/collab/`, `COLLAB_*` and "the kit" as the word for the installable part. The one-line announcement agents say is now "collab-logs: starting task ..." (installs keep the old wording until their next upgrade). **Not done:** the local folder `collab-kit` (Claude's project folder and memory are keyed to its path); the GitHub repo is created as `collab-logs` when published | 4.1 |

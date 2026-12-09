@@ -28,7 +28,7 @@ and the lint reports it. If detection fails, pass `--by-agent claude|codex|human
 - A task may span sessions, people and agents. A session may hold several tasks.
 
 ## 3a. Follow-up work
-A follow-up request in the same session is new work: if it changes files, say in one line that you are starting a task for it (`collab-kit: starting task <slug> for this`), start it and write the plan first. If it continues the open task, say so and update that task doc. Anything found and not finished becomes a queue row with a next step. A read-only question needs no task. People have a one-page guide: `docs/collab/README.md`.
+A follow-up request in the same session is new work: if it changes files, say in one line that you are starting a task for it (`collab-logs: starting task <slug> for this`), start it and write the plan first. If it continues the open task, say so and update that task doc. Anything found and not finished becomes a queue row with a next step. A read-only question needs no task. People have a one-page guide: `docs/collab/README.md`.
 
 ## 4. The queue
 Update the row the work changes in the same commit. Re-measure a row's claim before acting on it.

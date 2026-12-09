@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>collab-kit architecture</title>
+<title>collab-logs architecture</title>
 <style>
 /* Five kinds of thing, each with its own color AND its own label inside the box, so color is never the only signal:
    program (blue), rules file (grey), record in words (teal), record in numbers (violet), outside the repo (amber, dashed). */
@@ -119,15 +119,16 @@ table.stack { min-width: 0; }
 <main>
 
 <header>
-  <h1>How collab-kit fits together</h1>
-  <p class="lede">collab-kit helps people and coding agents continue each other&rsquo;s work in a Git repository. It keeps a shared record of the plan, what changed, decisions and dead ends, and what remains open, so the next person or agent can resume from the repository.</p>
+  <h1>How collab-logs fits together</h1>
+  <p class="lede"><b>Shared memory for people and coding agents, kept in the repo.</b></p>
+  <p class="lede">collab-logs helps people and coding agents continue each other&rsquo;s work in a Git repository. It keeps a shared record of the plan, what changed, decisions and dead ends, and what remains open, so the next person or agent can resume from the repository.</p>
   <p class="lede">The memory is stored as plain files alongside the code. A short LOG points to task documents, a queue tracks unfinished work, and a usage ledger records model calls and tokens. Instructions define the routine; Python tools and hooks support it and check for omissions.</p>
   <p class="lede">Each task adds some documentation work: plan first, record the outcome, and leave enough context for a handoff. The project is early and has been exercised on generated demos.</p>
   <nav class="top" aria-label="On this page"><a href="#why">Why</a><a href="#read">What to read and write</a><a href="#life">One task</a><a href="#share">Sharing</a><a href="#adopt">Adopting</a><a href="#limits">Limits and next steps</a><a href="#ref">Reference</a></nav>
 </header>
 
 <section aria-labelledby="why">
-  <h2 id="why">Why collab-kit exists</h2>
+  <h2 id="why">Why collab-logs exists</h2>
   <ul class="pairs">
     <li><b>Nothing is shared.</b> An agent forgets everything when its session ends, and its chat history belongs to one tool on one machine.
       <ul><li>The memory lives in the repo as plain files that any person or agent can read. It travels with the code through Git and is reviewed like code.</li></ul></li>
