@@ -4,7 +4,8 @@
 
 collab-logs lets several people and several coding agents (Claude Code, Codex) work in one Git repository with a shared record of what was planned, what was done and why, and what is still open. The record is plain files that travel with the code: a one-line LOG, one task document per task (plan, what was tried, decisions and dead ends, result), a work queue, and a usage ledger of model calls and tokens (counts only). Instructions, small Python programs and hooks keep the routine in place and check for omissions. The project is early; see [Status](#status).
 
-- How it fits together: [`docs/architecture.html`](docs/architecture.html) (open it in a browser; GitHub shows the file as source).
+- **See it first:** a click-through showcase of finished demo projects, with the viewer after each step: <https://royanin.github.io/collab-logs/>.
+- How it fits together: <https://royanin.github.io/collab-logs/architecture.html> (the source is [`docs/architecture.html`](docs/architecture.html); GitHub shows it as code, so open it in a browser or use the link).
 - The full design and its decision log: [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Install
