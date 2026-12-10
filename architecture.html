@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>collab-logs architecture</title>
+<style>
+/* Five kinds of thing, each with its own color AND its own label inside the box, so color is never the only signal:
+   program (blue), rules file (grey), record in words (teal), record in numbers (violet), outside the repo (amber, dashed). */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #566074; --line: #c5ccd8;
+  --prog: #1d5fa8;  --prog-bg: #dfeaf7;
+  --rule: #5d6676;  --rule-bg: #e8eaee;
+  --words: #0b7a6b; --words-bg: #d9f0eb;
+  --nums: #6b46b0;  --nums-bg: #e9e1f6;
+  --out: #9a5b00;   --out-bg: #f8ead0;
+  --hook: #a8325e; --hook-bg: #f6dfe8;
+  --actor: #1b2230; --hot: #c2410c;
+  --serif: Georgia, "Times New Roman", serif; --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #1a2029; --fg: #e4e8ee; --muted: #9aa5b6; --line: #38414f;
+  --prog: #7db3ee; --prog-bg: #1a2c44; --rule: #a4adbd; --rule-bg: #272d38;
+  --words: #5fd0bd; --words-bg: #14332e; --nums: #b79af0; --nums-bg: #2a2142;
+  --out: #e5b45c; --out-bg: #3a2f17; --hook: #f08bb0; --hook-bg: #3d1d2b; --actor: #e4e8ee; --hot: #fb923c; color-scheme: dark; } }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.55; padding: 32px 16px 64px; }
+main { max-width: 1040px; margin: 0 auto; display: grid; gap: 40px; }
+h1 { font-family: var(--serif); font-size: clamp(1.7rem, 4vw, 2.3rem); margin: 0 0 8px; }
+h2 { font-family: var(--serif); font-size: 1.3rem; margin: 0 0 6px; }
+h3 { font-size: 1rem; margin: 0 0 4px; }
+p { margin: 0 0 10px; max-width: 74ch; }
+.lede { color: var(--muted); max-width: 70ch; }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--rule-bg); padding: 1px 4px; border-radius: 3px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px; overflow-x: auto; }
+.panel svg { display: block; min-width: 940px; width: 100%; height: auto; }
+.key { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.key div { border: 1.5px solid; border-radius: 4px; padding: 8px 10px; font-size: 0.86rem; }
+.key b { display: block; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }
+.k-prog { border-color: var(--prog); background: var(--prog-bg); } .k-prog b { color: var(--prog); }
+.k-rule { border-color: var(--rule); background: var(--rule-bg); } .k-rule b { color: var(--rule); }
+.k-words { border-color: var(--words); background: var(--words-bg); } .k-words b { color: var(--words); }
+.k-nums { border-color: var(--nums); background: var(--nums-bg); } .k-nums b { color: var(--nums); }
+.k-out { border-color: var(--out); background: var(--out-bg); border-style: dashed; } .k-out b { color: var(--out); }
+ol.path { margin: 0; padding-left: 1.3em; max-width: 78ch; } ol.path li { margin-bottom: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; min-width: 640px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+th { font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px 32px; }
+.strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.strip div { flex: 1 1 150px; border: 1.5px solid var(--line); border-radius: 4px; background: var(--surface); padding: 8px 10px; font-size: 0.85rem; }
+.strip div b { display: block; font-size: 0.88rem; }
+.strip div.who { border-color: var(--hot); }
+.todo { color: var(--muted); font-size: 0.86rem; }
+/* svg */
+svg text { font-family: var(--sans); fill: var(--fg); }
+svg .kind { font-size: 9.5px; letter-spacing: 0.07em; font-weight: 700; }
+svg .ttl { font-size: 13px; font-weight: 600; }
+svg .sub { font-size: 10.8px; fill: var(--muted); }
+svg .col { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; fill: var(--muted); }
+svg .verb { font-size: 10.5px; font-style: italic; fill: var(--hot); }
+svg .prog { fill: var(--prog-bg); stroke: var(--prog); stroke-width: 1.4; } svg .kp { fill: var(--prog); }
+svg .rule { fill: var(--rule-bg); stroke: var(--rule); stroke-width: 1.4; } svg .kr { fill: var(--rule); }
+svg .words { fill: var(--words-bg); stroke: var(--words); stroke-width: 1.4; } svg .kw { fill: var(--words); }
+svg .nums { fill: var(--nums-bg); stroke: var(--nums); stroke-width: 1.4; } svg .kn { fill: var(--nums); }
+svg .out { fill: var(--out-bg); stroke: var(--out); stroke-width: 1.4; stroke-dasharray: 6 4; } svg .ko { fill: var(--out); }
+svg .actor { fill: var(--surface); stroke: var(--actor); stroke-width: 2; }
+svg .machine { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 2 5; }
+svg .a { fill: none; stroke: var(--muted); stroke-width: 1.5; marker-end: url(#ah); }
+svg .a.hot { stroke: var(--hot); stroke-width: 2; marker-end: url(#ahh); }
+svg .a.two { marker-start: url(#ahs); }
+svg .bus { stroke: var(--actor); stroke-width: 2; fill: none; }
+.k-hook { border-color: var(--hook); background: var(--hook-bg); } .k-hook b { color: var(--hook); }
+.pairs { margin: 0; padding-left: 1.2em; max-width: 90ch; } .pairs > li { margin-bottom: 14px; }
+.pairs ul { margin: 6px 0 0; padding: 2px 0 2px 1.1em; border-left: 3px solid var(--accent, var(--words)); list-style: none; }
+.pairs ul li { margin-bottom: 5px; color: var(--fg); } .pairs ul li::before { content: "\2192\00a0"; color: var(--words); font-weight: 700; }
+.legend { font-size: 0.82rem; color: var(--muted); margin: 8px 0 0; } .lg { display: inline-block; border: 1.5px solid; border-radius: 3px; padding: 0 8px; margin: 2px 4px 2px 0; color: var(--fg); }
+dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; } dl.gloss dt { font-weight: 600; } dl.gloss dd { margin: 0; max-width: 80ch; }
+.part { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--fg); padding-bottom: 4px; margin-bottom: 4px; }
+.tl { display: grid; gap: 8px; min-width: 760px; }
+.tl .row { display: grid; grid-template-columns: 1.1fr 1.5fr 1.9fr; gap: 10px; align-items: stretch; }
+.tl .row > div { border: 1.5px solid var(--line); border-radius: 4px; padding: 7px 10px; font-size: 0.86rem; background: var(--surface); }
+.tl .what b { display: block; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 1px; }
+.tl .what.instr { border-color: var(--rule); background: var(--rule-bg); } .tl .what.instr b { color: var(--rule); }
+.tl .what.hook { border-color: var(--hook); background: var(--hook-bg); } .tl .what.hook b { color: var(--hook); }
+.tl .what.prog { border-color: var(--prog); background: var(--prog-bg); } .tl .what.prog b { color: var(--prog); }
+.tl .hd { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border: 0 !important; background: none !important; padding: 0 4px !important; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.cards > div { border: 1.5px solid; border-radius: 4px; padding: 9px 11px; font-size: 0.86rem; }
+.cards b { display: block; font-size: 1rem; } .cards i { display: block; color: var(--muted); margin-bottom: 6px; }
+.cards dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; }
+.cards dt { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; padding-top: 2px; } .cards dd { margin: 0; }
+.faces { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.faces div { border: 1.5px solid; border-radius: 4px; padding: 9px 11px; font-size: 0.9rem; }
+.faces b { display: block; }
+
+nav.top { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.9rem; margin: 14px 0 0; }
+nav.top a { color: var(--prog); }
+a { color: var(--prog); }
+details { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 14px; margin: 10px 0; }
+details > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+details[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+details > :last-child { margin-bottom: 14px; }
+.alt { font-size: 0.9rem; color: var(--muted); max-width: 80ch; }
+.example { border-left: 4px solid var(--words); background: var(--words-bg); padding: 8px 14px; border-radius: 0 4px 4px 0; max-width: 82ch; }
+.example p { margin: 0 0 8px; } .example p:last-child { margin: 0; }
+table.stack { min-width: 0; }
+@media (max-width: 700px) {
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack tr { border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; background: var(--surface); }
+  table.stack td { border: 0; padding: 3px 0; }
+  table.stack td:first-child { font-weight: 700; }
+  table.stack td[data-h]::before { content: attr(data-h) ": "; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<header>
+  <h1>How collab-logs fits together</h1>
+  <p class="lede"><b>Shared memory for people and coding agents, kept in the repo.</b></p>
+  <p class="lede">collab-logs helps people and coding agents continue each other&rsquo;s work in a Git repository. It keeps a shared record of the plan, what changed, decisions and dead ends, and what remains open, so the next person or agent can resume from the repository.</p>
+  <p class="lede">The memory is stored as plain files alongside the code. A short LOG points to task documents, a queue tracks unfinished work, and a usage ledger records model calls and tokens. Instructions define the routine; Python tools and hooks support it and check for omissions.</p>
+  <p class="lede">Each task adds some documentation work: plan first, record the outcome, and leave enough context for a handoff. The project is early and has been exercised on generated demos.</p>
+  <nav class="top" aria-label="On this page"><a href="#why">Why</a><a href="#read">What to read and write</a><a href="#life">One task</a><a href="#share">Sharing</a><a href="#adopt">Adopting</a><a href="#limits">Limits and next steps</a><a href="#ref">Reference</a></nav>
+</header>
+
+<section aria-labelledby="why">
+  <h2 id="why">Why collab-logs exists</h2>
+  <ul class="pairs">
+    <li><b>Context is not shared.</b> An agent does not remember a session after it ends, and its chat history stays with one tool on one machine.
+      <ul><li>The memory is kept in the repo as plain files that any person or agent can read. It moves with the code through Git and can be reviewed like code.</li></ul></li>
+    <li><b>Notes have no common structure, and decisions are not tracked.</b>
+      <ul><li>Each task has one task document with the same sections: goal, plan, what was tried, result, and decisions and dead ends. A one-line LOG entry points to the document, so a reader can scan a short index and open only the documents they need.</li></ul></li>
+    <li><b>Model usage is hard to see in one place, and records do not say who did the work.</b>
+      <ul><li>Each record names the agent, model and person, or <code>unknown</code> when this cannot be determined. The ledger counts calls and tokens per task, agent and person. It contains numbers only, not conversations.</li></ul></li>
+    <li><b>Agents often ignore reminders, and people forget to give them.</b>
+      <ul><li>Instructions say what to write. Hooks check for signs that a step is missing, so the routine does not depend on someone remembering.</li></ul></li>
+  </ul>
+  <p>Requirements: macOS or Linux, Python 3.9 or newer (standard library only), git, and <code>jq</code> for the Claude Stop hook. Windows has not been tested.</p>
+</section>
+
+<section aria-labelledby="read">
+  <h2 id="read">What to read and where to write</h2>
+  <p>The records fall into seven kinds, each answering one question. The paths are defaults and can be changed in <code>collab.toml</code>.</p>
+  <div class="panel">
+    <table class="stack">
+      <thead><tr><th>Record</th><th>Question it answers</th><th>Default location</th><th>Written by</th></tr></thead>
+      <tbody>
+        <tr><td>Rules</td><td data-h="Answers">How do we work here?</td><td data-h="Where"><code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>docs/collab/PROTOCOL.md</code>, <code>collab.toml</code></td><td data-h="Writes">The project; the kit owns <code>PROTOCOL.md</code></td></tr>
+        <tr><td>LOG</td><td data-h="Answers">What happened, when, and who did it? One line per event, pointing at a task document.</td><td data-h="Where"><code>plan/LOG.md</code></td><td data-h="Writes">People and agents, appending; never edited later</td></tr>
+        <tr><td>Task documents</td><td data-h="Answers">What was this piece of work, and what was tried?</td><td data-h="Where"><code>plan/tasks/&lt;date&gt;-&lt;slug&gt;.md</code></td><td data-h="Writes">People and agents: plan first, then updates, then a result</td></tr>
+        <tr><td>Queue</td><td data-h="Answers">What is still open, and what is the next step?</td><td data-h="Where"><code>plan/open_work_next.md</code></td><td data-h="Writes">People and agents, in the same commit as the work</td></tr>
+        <tr><td>Commits</td><td data-h="Answers">What changed in the code and data?</td><td data-h="Where">Git history</td><td data-h="Writes">Message carries <code>task:&lt;slug&gt;</code>, and <code>Agent:</code> and <code>User:</code> lines are added by a hook</td></tr>
+        <tr><td>Task journal</td><td data-h="Answers">Who started or ended which task, and when?</td><td data-h="Where"><code>plan/usage/tasks_&lt;user&gt;.jsonl</code></td><td data-h="Writes">The kit, one file per person</td></tr>
+        <tr><td>Usage ledger</td><td data-h="Answers">How many model calls and tokens did each task use?</td><td data-h="Where"><code>plan/usage/&lt;month&gt;_&lt;user&gt;.csv</code></td><td data-h="Writes">The kit, one file per person per month</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The <b>task ID</b> (a slug such as <code>2026-12-08-fix-dates</code>) joins them. Every LOG row, commit, journal event and ledger row refers to one, so the task document can be reached from any of them. The LOG, task documents and queue are kept separate: the LOG stays short enough to scan, the task document holds the detail, and the queue lists what is still open.</p>
+  <div class="panel" style="margin-top:12px">
+  <svg viewBox="0 0 1000 630" role="img" aria-labelledby="tr sr">
+    <title id="tr">How the memory structures relate to a task</title>
+    <desc id="sr">One task has many LOG rows, many commits, many journal events and many usage ledger rows. A queue row links to the task docs working on it. The journal decides which task each ledger call belongs to. Rules govern how all of it is written.</desc>
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--muted)"/></marker>
+      <marker id="ahh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--hot)"/></marker>
+    </defs>
+    <!-- the task -->
+    <rect class="words" x="390" y="225" width="220" height="120" rx="5" style="stroke-width:2.4"/>
+    <text class="kind kw" x="402" y="244">RECORD IN WORDS &middot; THE JOIN POINT</text><text class="ttl" x="402" y="266" style="font-size:15px">Task</text>
+    <text class="sub" x="402" y="284">one doc: goal, plan, work log,</text><text class="sub" x="402" y="298">result, decisions and dead ends</text>
+    <text class="sub" x="402" y="316">plan/tasks/ &middot; one file per task</text><text class="sub" x="402" y="330">its slug is the key for all the rest</text>
+    <!-- log -->
+    <rect class="words" x="390" y="30" width="220" height="96" rx="4"/>
+    <text class="kind kw" x="402" y="48">RECORD IN WORDS</text><text class="ttl" x="402" y="67">LOG rows</text>
+    <text class="sub" x="402" y="85">one line per event, with a pointer</text><text class="sub" x="402" y="99">and a By cell &middot; plan/LOG.md</text><text class="sub" x="402" y="113">one file</text>
+    <path class="a" d="M500 126 V225"/><text class="verb" x="508" y="146">many</text><text class="verb" x="508" y="216">1</text><text class="verb" x="508" y="176">point at</text>
+    <!-- commits -->
+    <rect class="words" x="390" y="450" width="220" height="82" rx="4"/>
+    <text class="kind kw" x="402" y="468">RECORD IN WORDS</text><text class="ttl" x="402" y="487">Commits</text>
+    <text class="sub" x="402" y="505">message with task:&lt;slug&gt; and</text><text class="sub" x="402" y="519">Agent: / User: lines &middot; git history</text>
+    <path class="a" d="M500 450 V345"/><text class="verb" x="508" y="440">many</text><text class="verb" x="508" y="360">1</text><text class="verb" x="508" y="400">belong to</text>
+    <!-- queue -->
+    <rect class="words" x="30" y="225" width="250" height="120" rx="4"/>
+    <text class="kind kw" x="42" y="244">RECORD IN WORDS</text><text class="ttl" x="42" y="264">Queue rows</text>
+    <text class="sub" x="42" y="282">each open item and its next step</text><text class="sub" x="42" y="296">plan/open_work_next.md &middot; one file</text>
+    <text class="sub" x="42" y="316">a row names its task docs; a task</text><text class="sub" x="42" y="330">doc names the rows it serves</text>
+    <path class="a" d="M282 285 H388" style="marker-start:url(#ah)"/><text class="verb" x="286" y="277">many</text><text class="verb" x="352" y="277">many</text><text class="verb" x="305" y="304">linked both ways</text>
+    <!-- rules -->
+    <rect class="rule" x="30" y="30" width="250" height="96" rx="4"/>
+    <text class="kind kr" x="42" y="48">RULES FILES</text><text class="ttl" x="42" y="67">Rules</text>
+    <text class="sub" x="42" y="85">AGENTS.md &middot; PROTOCOL.md &middot; collab.toml</text><text class="sub" x="42" y="99">say how every record below is written</text>
+    <path class="a" d="M282 78 H388" style="stroke-dasharray:5 4"/><text class="verb" x="296" y="70" style="font-size:10px">govern writing</text>
+    <!-- journal -->
+    <rect class="nums" x="720" y="120" width="250" height="96" rx="4"/>
+    <text class="kind kn" x="732" y="138">RECORD IN NUMBERS</text><text class="ttl" x="732" y="157">Journal events</text>
+    <text class="sub" x="732" y="175">start and end of a task: who, which</text><text class="sub" x="732" y="189">agent, when &middot; one file per person</text>
+    <path class="a" d="M610 255 H665 V168 H718"/><text class="verb" x="614" y="248">1</text><text class="verb" x="672" y="160">many</text><text class="verb" x="670" y="204" style="font-size:10px">same slug</text>
+    <!-- ledger -->
+    <rect class="nums" x="720" y="350" width="250" height="110" rx="4"/>
+    <text class="kind kn" x="732" y="368">RECORD IN NUMBERS</text><text class="ttl" x="732" y="387">Ledger rows</text>
+    <text class="sub" x="732" y="405">per day, session, task, model, effort:</text><text class="sub" x="732" y="419">calls and tokens. No text.</text><text class="sub" x="732" y="437">one file per person per month</text>
+    <path class="a" d="M610 315 H665 V405 H718"/><text class="verb" x="614" y="330">1</text><text class="verb" x="672" y="397">many</text><text class="verb" x="670" y="428" style="font-size:10px">same slug</text>
+    <path class="a hot" d="M845 216 V350"/><text class="verb" x="855" y="270">the journal decides which</text><text class="verb" x="855" y="284">task each call belongs to</text>
+    <!-- transcripts -->
+    <rect class="out" x="720" y="500" width="250" height="56" rx="4"/>
+    <text class="kind ko" x="732" y="518">OUTSIDE THE REPO</text><text class="ttl" x="732" y="537">Agent transcripts</text><text class="sub" x="732" y="551">counted for the ledger, not copied</text>
+    <path class="a hot" d="M845 500 V460"/>
+    <!-- who -->
+    <rect x="30" y="578" width="940" height="40" rx="4" fill="none" stroke="var(--hot)" stroke-width="1.6" stroke-dasharray="6 4"/>
+    <text class="ttl" x="42" y="595" style="font-size:12px">Every structure says who.</text>
+    <text class="sub" x="42" y="610">LOG rows, journal events, task docs and commits name the agent, model and person. Ledger rows carry the agent, model and user.</text>
+  </svg>
+  </div>
+  <p class="alt">In words: one task has many LOG rows, many commits, many journal events and many ledger rows. A queue row names the task documents that serve it, and a task document names the queue rows it serves. The journal decides which task each ledger call belongs to. The rules govern how all of it is written.</p>
+  <p class="legend">Colors: <span class="lg k-rule">Rules file</span> <span class="lg k-words">Record in words</span> <span class="lg k-nums">Record in numbers</span> <span class="lg k-out">Outside the repo</span></p>
+</section>
+
+<section aria-labelledby="life">
+  <h2 id="life">One task, from start to handoff</h2>
+  <div class="example">
+    <p>An agent starts <code>2026-12-08-fix-dates</code> and writes its plan in the task document. During the work it records what it tried, including rejected approaches. At completion it records the result, adds a short LOG entry pointing to that task, and puts any unfinished work in the queue. Commits carry the task ID so the explanation can be traced to the code changes.</p>
+    <p>A teammate pulls the committed records, reads recent LOG entries and the relevant task document, and can tell their agent: <em>&ldquo;Continue 2026-12-08-fix-dates.&rdquo;</em> The document preserves the plan and the reasoning; the queue identifies the remaining work.</p>
+  </div>
+  <div class="panel" style="margin-top:12px">
+    <table class="stack">
+      <thead><tr><th>Moment</th><th>Person or agent writes</th><th>Kit support</th></tr></thead>
+      <tbody>
+        <tr><td>Orient</td><td data-h="Writes">Chooses the task after reading recent LOG entries, the queue and relevant task documents</td><td data-h="Kit support">The rules describe the reading routine; a Claude session hook can remind the agent when no task is active.</td></tr>
+        <tr><td>Start</td><td data-h="Writes">The plan</td><td data-h="Kit support"><code>task.py start</code> creates the document from a template and records a journal event.</td></tr>
+        <tr><td>Work</td><td data-h="Writes">Progress, decisions and dead ends</td><td data-h="Kit support">Usage is collected when a Claude turn or session ends, or at commit time.</td></tr>
+        <tr><td>Finish</td><td data-h="Writes">The result and status, a LOG entry, queue updates; then ends the task</td><td data-h="Kit support"><code>log_row.py</code> fills in the date, pointer and author cell and refuses an over-long row.</td></tr>
+        <tr><td>Commit and hand off</td><td data-h="Writes">Commits the records with the changes and shares them through the team&rsquo;s Git workflow</td><td data-h="Kit support">Git hooks collect usage, stage the usage files, check the LOG entry and add <code>Agent:</code> and <code>User:</code> lines.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><b>What is manual and what is automatic.</b> The agent or person supplies the plan and the explanation. Hooks collect counts and check selected conditions; they do not establish that an explanation is complete or correct. The kit has four layers, each covering a limitation of the one before:</p>
+  <ul class="path">
+    <li><b>Instructions</b> (<code>AGENTS.md</code>, <code>PROTOCOL.md</code>) say what to do and why. They depend on the agent following them.</li>
+    <li><b>Programs</b> (<code>kit/tools/</code>) perform fixed tasks the same way each time: create a document, write a row, count calls, determine who is acting.</li>
+    <li><b>Hooks</b> run automatically when an event occurs, so nobody has to remember to run them. Claude Code has session and turn hooks. This kit&rsquo;s Codex integration relies on the git hooks, so Codex sessions are collected at commit time, as are a person&rsquo;s. Hook failures are written to <code>.collab/hook_errors.log</code> and never fail a commit or a session.</li>
+    <li><b>Checks you can run</b> (<code>doctor</code>, <code>status</code>, the viewer) examine the records afterwards and report where they differ from the routine. They do not write anything.</li>
+  </ul>
+  <p>Git checks warn by default and block only if <code>log.enforce</code> is on. The Claude Stop reminder can block once on its own when a production write happened today and the LOG has no row for today.</p>
+  <h3 style="margin-top:14px">Who did it, and how usage is attributed</h3>
+  <p>The LOG&rsquo;s <code>By</code> cell reads, for example, <code>claude/claude-sonnet-5-5 &middot; Ana</code> or <code>human &middot; Ana</code>. The kit determines the agent from the running process, then the agent&rsquo;s session variables, then its transcript, and reports <code>unknown</code> when it cannot tell. Rows drafted later from history are labelled <code>inferred</code> and say <code>backfill</code> or <code>harvest</code>; the person named is the one who accepted them, not necessarily who did the original work.</p>
+  <p>Usage tools read the agent&rsquo;s local transcripts, copy no text, and assign each call to a task from the journal by its timestamp and session. A call with no matching active task is labelled <code>unassigned</code>. The viewer shows such calls under the task of the same session when there is one, marked <code>inferred</code>; the ledger files are not changed. The ledger measures model usage; it does not measure task quality, human effort or cost.</p>
+</section>
+
+<section aria-labelledby="share">
+  <h2 id="share">How people share the memory</h2>
+  <p>Every person works in their own clone, with their own agents. The records travel through your normal Git flow: branches and pull requests, or small commits to a shared branch. The kit never pushes. After a pull, a teammate sees the others&rsquo; LOG rows and task documents before their agent starts.</p>
+  <div class="panel">
+    <table class="stack">
+      <thead><tr><th>File</th><th>Who writes it</th><th>How conflicts are handled</th></tr></thead>
+      <tbody>
+        <tr><td>Usage ledger, task journal</td><td data-h="Writes">One person each</td><td data-h="Conflicts">A file per person (and per month for the ledger), so people do not contend; readers take all of them.</td></tr>
+        <tr><td><code>LOG.md</code></td><td data-h="Writes">Everyone, appending</td><td data-h="Conflicts"><code>merge=union</code> in <code>.gitattributes</code> (proposed at install, applied on approval) keeps both sides&rsquo; appended lines.</td></tr>
+        <tr><td>Queue, task documents</td><td data-h="Writes">Anyone, editing</td><td data-h="Conflicts">Normal review. Edits to shared files still need to be checked by a person.</td></tr>
+        <tr><td>Rules files the kit owns</td><td data-h="Writes">The kit, on upgrade</td><td data-h="Conflicts">An upgrade is its own commit or pull request.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>What stays local: agent transcripts, and the private-window markers in <code>.collab/</code> (never committed). A <b>private window</b> excludes a stretch of work from usage collection only. Task documents, LOG entries and code changes are shared when committed, and the window does not erase agent transcripts or earlier Git history. A newcomer who clones an adopted repo runs a short <em>join</em> step instead of installing, and is shown what is recorded about them.</p>
+  <details><summary>Two people, two clones (diagram)</summary>
+    <div class="panel">
+  <svg viewBox="0 0 1000 400" role="img" aria-labelledby="tb sb">
+    <title id="tb">Two people sharing records through git</title>
+    <desc id="sb">Ana and Ben each have a clone with their agents, local transcripts, their own journal and ledger files, and the shared LOG, queue and task docs. Both push and pull through one git remote.</desc>
+    <defs>
+      <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--hot)"/></marker>
+      <marker id="ah2s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="var(--hot)"/></marker>
+    </defs>
+    <rect class="machine" x="10" y="10" width="380" height="380" rx="8"/><text class="col" x="26" y="34">ANA'S CLONE</text>
+    <rect class="actor" x="30" y="50" width="340" height="62" rx="5"/>
+    <text class="ttl" x="200" y="76" text-anchor="middle">Ana, with her Claude Code and Codex</text>
+    <text class="sub" x="200" y="94" text-anchor="middle">her rows and journal events name the agent and model</text>
+    <rect class="out" x="30" y="128" width="340" height="52" rx="4"/>
+    <text class="kind ko" x="42" y="145">LOCAL, OUTSIDE THE REPO</text><text class="ttl" x="42" y="163">Her transcripts · her private-window markers</text>
+    <rect class="nums" x="30" y="196" width="340" height="78" rx="4"/>
+    <text class="kind kn" x="42" y="213">NUMBERS · ONLY ANA WRITES THESE</text><text class="ttl" x="42" y="232">tasks_ana.jsonl · 2026-12_ana.csv</text>
+    <text class="sub" x="42" y="250">her journal and ledger: one file per person</text><text class="sub" x="42" y="264">and month, so nobody edits the same file</text>
+    <rect class="words" x="30" y="290" width="340" height="86" rx="4"/>
+    <text class="kind kw" x="42" y="307">WORDS · SHARED WITH EVERYONE</text><text class="ttl" x="42" y="326">LOG · task docs · queue</text>
+    <text class="sub" x="42" y="344">LOG rows end with: codex/gpt-5.6-sol · Ana</text><text class="sub" x="42" y="358">two appends to the LOG merge line by line</text>
+    <path class="a" d="M200 112 V128"/>
+    <rect class="machine" x="610" y="10" width="380" height="380" rx="8"/><text class="col" x="626" y="34">BEN'S CLONE</text>
+    <rect class="actor" x="630" y="50" width="340" height="62" rx="5"/>
+    <text class="ttl" x="800" y="76" text-anchor="middle">Ben, with his Claude Code</text>
+    <text class="sub" x="800" y="94" text-anchor="middle">same rules, his own identity</text>
+    <rect class="out" x="630" y="128" width="340" height="52" rx="4"/>
+    <text class="kind ko" x="642" y="145">LOCAL, OUTSIDE THE REPO</text><text class="ttl" x="642" y="163">His transcripts · his private-window markers</text>
+    <rect class="nums" x="630" y="196" width="340" height="78" rx="4"/>
+    <text class="kind kn" x="642" y="213">NUMBERS · ONLY BEN WRITES THESE</text><text class="ttl" x="642" y="232">tasks_ben.jsonl · 2026-12_ben.csv</text>
+    <text class="sub" x="642" y="250">reports read every person's files,</text><text class="sub" x="642" y="264">so the team sees one total</text>
+    <rect class="words" x="630" y="290" width="340" height="86" rx="4"/>
+    <text class="kind kw" x="642" y="307">WORDS · SHARED WITH EVERYONE</text><text class="ttl" x="642" y="326">LOG · task docs · queue</text>
+    <text class="sub" x="642" y="344">after a pull he sees Ana's rows and task docs</text><text class="sub" x="642" y="358">before his agent starts work</text>
+    <path class="a" d="M800 112 V128"/>
+    <rect class="out" x="420" y="190" width="160" height="186" rx="6"/>
+    <text class="kind ko" x="432" y="212">OUTSIDE THE REPO</text><text class="ttl" x="432" y="232">Git remote</text>
+    <text class="sub" x="432" y="254">branches and pull</text><text class="sub" x="432" y="268">requests, or small</text><text class="sub" x="432" y="282">commits to a shared</text><text class="sub" x="432" y="296">branch: your normal</text><text class="sub" x="432" y="310">flow. The kit never</text><text class="sub" x="432" y="324">pushes by itself.</text>
+    <path d="M370 242 H418" fill="none" stroke="var(--hot)" stroke-width="2" marker-start="url(#ah2s)" marker-end="url(#ah2)"/>
+    <path d="M370 332 H418" fill="none" stroke="var(--hot)" stroke-width="2" marker-start="url(#ah2s)" marker-end="url(#ah2)"/>
+    <path d="M582 242 H628" fill="none" stroke="var(--hot)" stroke-width="2" marker-start="url(#ah2s)" marker-end="url(#ah2)"/>
+    <path d="M582 332 H628" fill="none" stroke="var(--hot)" stroke-width="2" marker-start="url(#ah2s)" marker-end="url(#ah2)"/>
+  </svg>
+  </div>
+  
+    <p class="alt">In words: Ana and Ben each have a clone with their agents, local transcripts, their own journal and ledger files, and the shared LOG, queue and task documents. Both push and pull through one Git remote. Reports read every person&rsquo;s files, so the team sees one total.</p>
+  </details>
+</section>
+
+<section aria-labelledby="adopt">
+  <h2 id="adopt">Adopting and maintaining the kit</h2>
+  <p>Installation preserves existing files and proposes changes to project-owned integration files (<code>AGENTS.md</code>, hooks, Claude settings, ignore rules); each proposal is accepted one by one. An existing project is brought in once, in the steps below. Steps with an orange border need a person&rsquo;s decision:</p>
+  <div class="strip">
+    <div><b>1. Install</b>Adds files. If a LOG or queue already has the standard name, the kit uses <code>LOG_kit_1.md</code>.</div>
+    <div class="who"><b>2. Approve the touch points</b>Each change to a file you own.</div>
+    <div class="who"><b>3. Gate A: what may be read</b>You name the folders the kit may read. The content of what you approve is sent to the model provider.</div>
+    <div><b>4. Harvest and backfill</b>An agent drafts your old LOG in the kit&rsquo;s shape; Git history becomes draft rows marked inferred. Nothing reaches the LOG yet.</div>
+    <div class="who"><b>5. Gate B: review the drafts</b>Include, edit or drop each row. Rows are checked, then go into the LOG.</div>
+    <div><b>6. Work under the kit</b>Checks start warn-only and can be made blocking later.</div>
+  </div>
+  <p style="margin-top:12px">Upgrades replace kit-owned files that are unchanged since install and preserve local edits (the new version is written beside yours as <code>&lt;name&gt;.new</code>). They never rewrite your records, config or code. Upgrade from the kit&rsquo;s source folder, on a branch, with <code>adopt.py upgrade --dry-run</code> first. Step-by-step commands are in <a href="https://github.com/royanin/collab-logs/blob/main/kit/README.md">kit/README.md</a>.</p>
+  <details><summary>What upgrade does not do yet</summary>
+    <ul class="path">
+      <li><b>Hook settings.</b> A new kit version that needs a new entry in <code>.claude/settings.json</code>, the git hook chain or <code>.gitattributes</code> is not proposed by upgrade. Those files are yours, so for now the change is applied by hand (queue row R1).</li>
+      <li><b>Version numbers.</b> <code>collab_version</code> says <code>0.1</code> for every release so far, and there is no changelog (queue row R3). The install manifest&rsquo;s file hashes are what tell upgrade what changed.</li>
+      <li><b>Older records.</b> A LOG written before the <code>By</code> column keeps working, judged on four cells. Its header is not rewritten.</li>
+    </ul>
+  </details>
+</section>
+
+<section aria-labelledby="limits">
+  <h2 id="limits">Limits and next steps</h2>
+  <ul class="path">
+    <li><b>Overhead.</b> Every task gets a document and a LOG row, including housekeeping. If a team finds this too heavy, the rule can be relaxed. It was kept because a live run showed an agent completing a task without leaving a row.</li>
+    <li><b>The checks are not proof.</b> Agents can still skip a step. A hook can check that a row exists and is well formed, but not that its content is true. The daily check notices a missing row for a day, not for each task; <code>doctor</code> also lists closed tasks with no row, rows that point at a missing document, and task IDs used twice.</li>
+    <li><b>Usage can be undercounted without an error in one case.</b> If Codex renames the transcript event the kit reads, the adapter reads zero calls and reports no error (queue row S7). The contract tests detect a change only after it has happened.</li>
+    <li><b>Concurrent writes.</b> Ledger and <code>log_row.py</code> writes are locked on one machine (macOS and Linux). Backfill acceptance rewrites the LOG without that lock, so avoid running it while an agent is adding rows. Across machines, Git merges the files.</li>
+    <li><b>Network and privacy.</b> The record tools run locally and do not push to a remote. Coding agents use their configured providers, and agent-assisted history work you approve at Gate A sends the content of the approved sources to a provider.</li>
+    <li><b>Setup per clone.</b> Hooks need <code>core.hooksPath</code>, and Claude Code needs to approve the project&rsquo;s hooks. <code>doctor</code> checks both.</li>
+    <li><b>Limited evidence.</b> The kit was tried on three generated demos, which Claude and Codex have worked (the command-line tool by hand in interactive sessions), and not yet on a real team&rsquo;s project.</li>
+  </ul>
+  <h3 style="margin-top:14px">Where to go next</h3>
+  <ul class="path">
+    <li><b>Using the kit:</b> <a href="https://github.com/royanin/collab-logs/blob/main/kit/templates/README.md.tmpl">the one-page guide for people</a> (its source here; an adopting project gets it as <code>docs/collab/README.md</code>), and <a href="https://github.com/royanin/collab-logs/blob/main/kit/README.md">kit/README.md</a> for install, upgrade and the tools.</li>
+    <li><b>Understanding the design:</b> <a href="https://github.com/royanin/collab-logs/blob/main/docs/DESIGN.md">DESIGN.md</a>, with the decision log in section 15.</li>
+    <li><b>Developing it:</b> <a href="https://github.com/royanin/collab-logs/blob/main/demos/README.md">demos/README.md</a> (generate a sample project and run steps with your own agent), <a href="https://github.com/royanin/collab-logs/blob/main/plan/open_work_next.md">the queue</a>, and <a href="https://github.com/royanin/collab-logs/blob/main/README.md#status">the README&rsquo;s status section</a> for what exists.</li>
+  </ul>
+</section>
+
+<div class="part" id="ref">Reference</div>
+
+<section aria-labelledby="refh">
+  <h2 id="refh">Details, collapsed</h2>
+  <details><summary>Words used on this page</summary><dl class="gloss">
+    <dt>Agent</dt><dd>A coding assistant that runs commands in your repo: Claude Code or Codex. A <em>session</em> is one run of an agent.</dd>
+    <dt>Task and slug</dt><dd>A unit of work with a name such as <code>2026-12-07-ingest-trips</code>. The name is the <em>slug</em>, and it is the key every record uses to point at the task.</dd>
+    <dt>Task doc</dt><dd>The note for one task: plan first, then what was tried, the result and the decisions.</dd>
+    <dt>LOG, LOG row</dt><dd>The project's index: one line per event, with a pointer to the task doc and the author.</dd>
+    <dt>Queue</dt><dd>The list of what is still open, with a next step for each item.</dd>
+    <dt>Journal</dt><dd>A small file per person recording when each task started and ended and who started it.</dd>
+    <dt>Ledger</dt><dd>The usage record: how many model calls and tokens each task used. Counts only.</dd>
+    <dt>Transcript</dt><dd>The file an agent keeps of its own sessions, outside your repo. The kit reads it to count calls and never copies its text.</dd>
+    <dt>Hook</dt><dd>A small script that runs automatically on an event (a session ends, a commit is made).</dd>
+    <dt>Rules files</dt><dd><code>AGENTS.md</code> and the protocol: the instructions agents read at the start.</dd>
+    <dt>Adoption, touch point</dt><dd>Putting the kit into an existing project. A <em>touch point</em> is a change to a file you already own, which you approve first.</dd>
+    <dt>Inferred</dt><dd>A label on anything reconstructed rather than recorded, such as LOG rows drafted from git history.</dd>
+  </dl></details>
+  <details><summary>Where each structure lives on disk</summary>
+    <p>Paths are defaults. The ledger and journal contain no prompts, answers, file contents or code.</p><div class="panel">
+    <table>
+      <thead><tr><th>File</th><th>Kind</th><th>What it holds</th><th>Written by</th></tr></thead>
+      <tbody>
+        <tr><td><code>AGENTS.md</code> · <code>CLAUDE.md</code></td><td>Rules</td><td>The project's own facts, plus one link to the protocol. <code>CLAUDE.md</code> only imports <code>AGENTS.md</code> and adds Claude-specific notes.</td><td>The project (the kit adds one block, with approval)</td></tr>
+        <tr><td><code>docs/collab/PROTOCOL.md</code></td><td>Rules</td><td>How to start a task, write the LOG, record usage and say who you are. Replaced when the kit is upgraded.</td><td>The kit</td></tr>
+        <tr><td><code>collab.toml</code></td><td>Rules</td><td>Settings: where the records live, what counts as a production write, whether the checks warn or block.</td><td>People</td></tr>
+        <tr><td><code>plan/tasks/&lt;date&gt;-&lt;slug&gt;.md</code></td><td>Words</td><td>One task doc per task: goal, plan, a dated work log, result, decisions and dead ends, who started it.</td><td>Agents and people</td></tr>
+        <tr><td><code>plan/LOG.md</code></td><td>Words</td><td>One line per event: date, area, what happened, a pointer, and who wrote the line.</td><td>Agents and people</td></tr>
+        <tr><td><code>plan/open_work_next.md</code></td><td>Words</td><td>The queue: each open item with its next step and a link to its task doc.</td><td>Agents and people</td></tr>
+        <tr><td>Git commits</td><td>Words</td><td>The commit message, plus <code>Agent:</code> and <code>User:</code> lines saying who made it.</td><td>Agents and people</td></tr>
+        <tr><td><code>plan/usage/tasks_&lt;user&gt;.jsonl</code></td><td>Numbers</td><td>The task journal: when each person or agent started or ended a task.</td><td>Each person's own file</td></tr>
+        <tr><td><code>plan/usage/&lt;month&gt;_&lt;user&gt;.csv</code></td><td>Numbers</td><td>The usage ledger: calls and tokens per day, session, task, model and effort.</td><td>Each person's own file</td></tr>
+        <tr><td><code>.collab/</code> (not committed)</td><td>Local</td><td>Private-window markers and a log of hook failures.</td><td>This machine only</td></tr>
+      </tbody>
+    </table>
+  </div>
+  </details>
+  <details><summary>What runs when (hooks and programs, in order)</summary>
+    <div class="key" style="margin-bottom:10px"><div class="k-rule"><b>Instructions</b>read by the agent</div><div class="k-prog"><b>Program</b>a Python script in <code>tools/</code></div><div class="k-hook"><b>Hook</b>runs on an event by itself</div></div><div class="panel">
+  <div class="tl">
+    <div class="row"><div class="hd">When</div><div class="hd">What runs</div><div class="hd">What it does</div></div>
+    <div class="row"><div>A Claude session starts</div><div class="what hook"><b>Hook &middot; SessionStart</b><code>collab_session_notice.sh</code> calls <code>task.py hint</code></div><div>Tells the agent if an earlier hook failed, or if no task is active (so its usage would land under <code>unassigned</code>).</div></div>
+    <div class="row"><div>The agent starts reading</div><div class="what instr"><b>Instructions</b><code>AGENTS.md</code> &rarr; <code>PROTOCOL.md</code></div><div>Tell it to read the LOG, queue and task docs, start a task, add a row when it finishes, and record who it is. Nothing is written.</div></div>
+    <div class="row"><div>The agent starts a task</div><div class="what prog"><b>Program</b><code>task.py start</code></div><div>Creates the task doc from a template and adds a journal event with the agent, model and person.</div></div>
+    <div class="row"><div>The agent finishes a unit of work</div><div class="what prog"><b>Program</b><code>log_row.py add</code> with <code>who.py</code></div><div>Appends one LOG row pointing at the task doc, with the By cell filled in by the tool. Refuses a row that is too long.</div></div>
+    <div class="row"><div>A Claude turn ends</div><div class="what hook"><b>Hook &middot; Stop</b><code>collab_log_reminder.sh</code>, then <code>usage_ledger.py record</code></div><div>Blocks the stop once if a production write happened today and the LOG has no row for today. Then records usage.</div></div>
+    <div class="row"><div>A Claude session ends</div><div class="what hook"><b>Hook &middot; SessionEnd</b><code>usage_ledger.py record</code></div><div>Reads the transcript, counts the calls, assigns each to a task through the journal, and writes the ledger rows.</div></div>
+    <div class="row"><div>Anyone runs <code>git commit</code>: Claude, Codex or a person</div><div class="what hook"><b>Git hook &middot; pre-commit</b>runs <code>usage_ledger.py</code>, <code>check_log_row.py</code>, <code>lint_log.py</code>, optionally <code>secrets_scan.py</code></div><div>Sweeps usage (this is how Codex gets counted), stages the ledger files, checks today's LOG row, lints only the rows this commit adds. Warns, or blocks if <code>log.enforce</code> is on.</div></div>
+    <div class="row"><div>The same commit</div><div class="what hook"><b>Git hook &middot; prepare-commit-msg</b><code>who.py --trailers</code></div><div>Adds the <code>Agent:</code> and <code>User:</code> lines to the commit message. Never delays or fails a commit.</div></div>
+    <div class="row"><div>Any time</div><div class="what prog"><b>Programs, read-only</b><code>doctor.py</code>, <code>status.py</code>, <code>view.py</code></div><div>Report drift, hook failures, rows with no author, and show the records as web pages. They write nothing.</div></div>
+  </div>
+  </div>
+</details>
+  <details><summary>The programs, grouped by role</summary><div class="panel">
+    <table>
+      <thead><tr><th>Role</th><th>Program (<code>kit/tools/</code>)</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="4">Write the records</td><td><code>task.py</code></td><td>Start and end a task; make the task doc; keep the journal; nudge when no task is active.</td></tr>
+        <tr><td><code>log_row.py</code></td><td>Add one LOG row, with the date, the pointer and the By cell filled in.</td></tr>
+        <tr><td><code>who.py</code></td><td>Find out which agent, model and person is acting: the running process first, then the agent's session variables, then its transcript. Says <code>unknown</code> rather than guessing.</td></tr>
+        <tr><td><code>usage_ledger.py</code> (with <code>usage_common.py</code>)</td><td>Read both agents' transcripts and write counts per call into the ledger; produce reports; exclude private windows.</td></tr>
+        <tr><td rowspan="5">Check the records</td><td><code>lint_log.py</code></td><td>Row shape, length, date order, a pointer on every row, and rows with no author.</td></tr>
+        <tr><td><code>check_log_row.py</code></td><td>Is there a LOG row for today if a production write happened today?</td></tr>
+        <tr><td><code>secrets_scan.py</code></td><td>A conservative scan for keys and tokens in what a commit adds or a draft contains.</td></tr>
+        <tr><td><code>doctor.py</code></td><td>Health check: hooks, the Python in use, config, transcript expiry, LOG provenance, a row's author against its commit trailer.</td></tr>
+        <tr><td><code>status.py</code></td><td>Drift report for CI or a glance: commits with no LOG row, stale tasks, a high share of unassigned usage.</td></tr>
+        <tr><td rowspan="2">Look and approve</td><td><code>view.py</code></td><td>Read-only local web pages for the LOG, queue, tasks, usage and a page per task. It can export the same pages as static HTML.</td></tr>
+        <tr><td><code>consent.py</code></td><td>The pages where a person says yes or no before anything is written: the approval list, Gate A (folders), Gate B (drafted rows). Writes only after a confirm.</td></tr>
+        <tr><td rowspan="3">Install and bring in history</td><td><code>adopt.py</code></td><td>Install without overwriting, propose changes to files you own, upgrade, remove, join, and prove that an agent learns the protocol.</td></tr>
+        <tr><td><code>backfill.py</code></td><td>Draft LOG rows from git history, marked inferred, for a person to accept.</td></tr>
+        <tr><td><code>collab_config.py</code></td><td>Reads <code>collab.toml</code> for every other program.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  
+    <p class="todo">Hooks and settings live in <code>kit/hooks/</code> (Claude Code scripts), <code>kit/githooks/</code> (<code>pre-commit</code>, <code>prepare-commit-msg</code>) and <code>kit/claude/settings.json</code>. Templates in <code>kit/templates/</code> become the rules files.</p></details>
+  <details><summary>How the kit finds out who is acting</summary>
+    <p>Order of trust: a person&rsquo;s statement (<code>COLLAB_WHO</code>), the nearest <code>claude</code> or <code>codex</code> process, the agent&rsquo;s session variables, then the transcript for the model. An agent&rsquo;s own declaration fills a gap and never overrides what was detected. Every commit gets <code>Agent:</code> and <code>User:</code> lines, and <code>doctor</code> compares a row&rsquo;s <code>By</code> cell with the line on the commit that added it. A commit made by a person says nothing about who wrote the row. The trailer comes from the process that runs the commit. In headless Codex runs, <code>.git</code> was read-only, so the agent could not commit and the trailer came from whoever committed next; an interactive Codex session committed for itself. Either way, the LOG cell says who did the work. See DESIGN 6.10 for the dated observations.</p></details>
+</section>
+
+</main>
+</body>
+</html>
