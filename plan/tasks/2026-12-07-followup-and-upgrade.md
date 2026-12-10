@@ -15,7 +15,7 @@ opened: 2026-12-07
 
 Success: a live run in which a big follow-up prompt ("also add a chart") makes the agent suggest or start a task, and produces a task doc, a LOG row and a queue row, with no prompt that names the kit, while a small tweak does not; the people page is the only place prompts are written down; and an upgrade of an older install proposes any new settings for the person to approve.
 
-## Already done (2026-12-07, commits b16ab9a and aa791a7)
+## Already done (2026-12-07, commits f1f63b3 and 9ed4408)
 - The AGENTS block and PROTOCOL 1a tell agents to orient at session start (last LOG rows, the queue, the open task doc).
 - The AGENTS block and PROTOCOL 3a tell agents to say in one line that they start a task for follow-up work, and to turn unfinished findings into queue rows.
 - `docs/collab/README.md`: a one-page guide for people (the sentence to say, what they should see, what to do when an agent skips it). `install` and `upgrade` both write it.

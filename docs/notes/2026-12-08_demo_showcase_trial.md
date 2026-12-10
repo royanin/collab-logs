@@ -33,7 +33,7 @@ Choice of option (leading: 1); the real export script; scrubbing for live runs; 
 
 ## Update, later on 2026-12-08
 
-- Demos A and C were re-run live (Claude Haiku, kit `bfd2f23`); demo B was run by hand (Codex for tasks 1 and 2, Claude for 3 and 4). All three pages are in the `gh-pages` trial. B's page was built from a copy of the project with a hand-made manifest and the owner's name replaced by "Demo Dev" in the export. The three pages are about 5.9 MB together.
+- Demos A and C were re-run live (Claude Haiku, kit `234e73e`); demo B was run by hand (Codex for tasks 1 and 2, Claude for 3 and 4). All three pages are in the `gh-pages` trial. B's page was built from a copy of the project with a hand-made manifest and the owner's name replaced by "Demo Dev" in the export. The three pages are about 5.9 MB together.
 - Codex committed itself in the interactive session: its commits carry `Agent: codex/gpt-6.1-sol` (DESIGN 6.10).
 - **Unassigned calls in B (11 of 38).** The ledger rows show where they fall: the Codex session (one session for both tasks) has 9, before its first `task start`, between its `end` and the next `start`, and after the last `end` (the final commit and message); the Claude session has 2, before its first `start`. Neither agent ended its tasks the same way: Codex ended each task before committing, Claude never ended its tasks. The transcript holds 15 distinct calls and the ledger has 15, so leaving Claude early lost nothing. The cause is the order of the routine (orient, start, work, end, commit), not a recording fault. Queue row V4.
 - The owner's order of work from here: first make the package complete with the demos (V1 to V5), then check install on an existing project (W1), then upgrade (W2).
