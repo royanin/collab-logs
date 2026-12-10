@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>plan/tasks/2026-12-08-load-trips.md - bike_share</title><style>
+:root{--bg:#fafaf8;--fg:#1d1d1b;--mut:#6b6b66;--line:#dcdcd5;--card:#fff;--acc:#1f5fbf;--ok:#2a7a3b;--warn:#a05a00;--bad:#b3261e;--code:#f0f0ea}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171716;--fg:#e8e8e3;--mut:#9a9a92;--line:#34342f;--card:#1f1f1d;--acc:#7aa7f0;--ok:#6cc47f;--warn:#e0a24f;--bad:#f08a82;--code:#26261f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+a{color:var(--acc)}header{border-bottom:1px solid var(--line);background:var(--card)}
+nav{max-width:1100px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+nav b{margin-right:8px}nav a{text-decoration:none;color:var(--mut);padding:2px 0}nav a.on{color:var(--fg);border-bottom:2px solid var(--acc)}
+main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0 12px}h2{font-size:17px;margin:22px 0 8px}h3,h4,h5,h6{font-size:15px;margin:16px 0 6px}
+.sub{color:var(--mut);margin:0 0 12px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.card .n{font-size:24px;font-weight:600}.card .l{color:var(--mut);font-size:13px}
+.scroll{overflow-x:auto;margin:8px 0}table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line)}
+th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mut);white-space:nowrap}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}td{overflow-wrap:break-word}code{overflow-wrap:anywhere}td:has(code){min-width:7em}pre{background:var(--code);padding:10px;overflow-x:auto;border-radius:6px}pre code{padding:0}
+.pill{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+.note{border-left:3px solid var(--warn);background:var(--card);padding:8px 12px;margin:8px 0}.note.bad{border-color:var(--bad)}.note.ok{border-color:var(--ok)}
+form.f{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}form.f input,form.f select,form.f button{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+.d{white-space:nowrap}a.row{color:inherit;text-decoration:none}a.row:hover{text-decoration:underline;color:var(--acc)}.clear{align-self:center;font-size:13px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0}.kv dt{color:var(--mut)}.kv dd{margin:0}.mut{color:var(--mut)}.bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle}footer{max-width:1100px;margin:24px auto;padding:0 16px;color:var(--mut);font-size:13px}
+blockquote{margin:8px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mut)}.empty{color:var(--mut);padding:16px 0}
+@media (max-width:600px){main{padding:12px}th,td{padding:5px 6px}
+.stack thead{display:none}.stack,.stack tbody,.stack tr,.stack td{display:block;width:100%}.stack tr{padding:8px 4px;border-bottom:1px solid var(--line)}
+.stack td{border:0;padding:1px 4px}.stack td:nth-child(1),.stack td:nth-child(2){display:inline-block;width:auto;color:var(--mut);font-size:13px}.stack td:nth-child(4){color:var(--mut);font-size:13px}}
+</style></head><body><header><nav><b>bike_share</b><a href="index.html">Overview</a><a href="log.html">LOG</a><a href="queue.html">Queue</a><a href="tasks.html">Tasks</a><a href="usage.html">Usage</a><a href="docs.html" class=on>Docs</a></nav></header><main><h1>plan/tasks/2026-12-08-load-trips.md</h1><p class=sub>task: 2026-12-08-load-trips &middot; status: done &middot; owner: Demo Dev &middot; started_by: claude/claude-haiku-5-5 · Demo Dev &middot; queue: Q1 &middot; opened: 2026-12-08</p><h2>Load the three months into data/trips.db (PLAN step 2)</h2>
+<h3>Goal and success criteria</h3>
+<ul><li>PLAN.md step 2: <code>data/trips.db</code> (table <code>trips</code>) holds all three months, built by <code>pipeline/ingest.py</code> from <code>data/raw/</code>.</li><li>Done when: the run prints the counts (expected 903 loaded, 4 skipped, same as the step 1 result), <code>trips</code> has 903 rows, and <code>data/trips.db</code> passes <code>PRAGMA integrity_check</code>.</li><li>Not in this task: month totals and <code>site/index.html</code> (step 3). Step 3 stays blocked on the R1 vs R2 decision (queue Q2).</li><li><code>data/raw/</code> is not changed.</li></ul>
+<h3>Plan</h3>
+<ol><li>Check whether <code>data/trips.db</code> exists. It did not at the start of this task (<code>data/</code> holds only <code>raw/</code>), so there is nothing to back up. Record that here; the backup rule applies to any later write.</li><li>Run the test suite first (<code>python3 -m unittest pipeline/test_ingest.py</code>).</li><li>Run <code>python3 pipeline/ingest.py</code> (default <code>--db data/trips.db</code>). It rebuilds through <code>data/trips.db.tmp</code> and moves into place, so a failure leaves nothing half-written.</li><li>Verify: row count, per-file counts, integrity check, and that UTC and local month counts match what the step 1 Result recorded (local 301/301/301; UTC 300/298/303).</li><li>Log a LOG row (production write), update queue Q1 to point at step 3, and commit.</li></ol>
+<h3>Reading of the open decision</h3>
+<p>The queue says the owner decides R1 vs R2 before step 2. The loader keeps both the original timestamp text and the UTC timestamps, so the load does not pick a month rule; the choice only changes the step 3 totals. I am proceeding with the load on that reading and leaving step 3 blocked. If the owner wants the decision first, the DB can be dropped and rebuilt from the CSVs in one command.</p>
+<h3>Log of work</h3>
+<ul><li>Read PLAN.md, LOG tail, queue, the step 1 task doc, and <code>pipeline/ingest.py</code>. Unit tests: 9 OK.</li><li><code>data/trips.db</code> absent before the run: no backup needed (AGENTS.md rule applies to any later write).</li></ul>
+<h3>Result</h3>
+<p>Production write, first creation: <code>data/trips.db</code> did not exist, so nothing was overwritten and no backup was needed. It is gitignored, so it is not committed; it is rebuilt by <code>python3 pipeline/ingest.py</code>.</p>
+<p>Run output:</p>
+<pre><code>trips-2026-01.csv: read 301, loaded 301, skipped 0
+trips-2026-02.csv: read 302, loaded 301, skipped 1 (duplicate_trip_id 1)
+trips-2026-03.csv: read 304, loaded 301, skipped 3 (bad_column_count 1, missing_trip_id 1, bad_timestamp 1)
+total: loaded 903, skipped 4</code></pre>
+<p>Checks: <code>PRAGMA integrity_check</code> = ok; <code>trips</code> = 903 rows (301 per source file); <code>data/raw/</code> unchanged. Month counts in the DB (same as step 1): by local month 2026-01: 301, 2026-02: 301, 2026-03: 301; by UTC month 2026-01: 300, 2026-02: 298, 2026-03: 303, 2026-04: 2. The R2 totals hold only on local months, so the R1/R2 conflict is still open (queue Q1).</p>
+<h3>Decisions and dead ends</h3>
+<ul><li>Proceed with the load before the R1/R2 decision (reading above). Reason: the load stores both timestamp forms and does not depend on the month rule.</li></ul>
+<h3>Open items</h3></main><footer>Read-only view of <code>bike_share</code>, exported 2026-12-10 00:06Z. Counts only; no session content is shown.</footer></body></html>

@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>USAGE.md - csvpeek</title><style>
+:root{--bg:#fafaf8;--fg:#1d1d1b;--mut:#6b6b66;--line:#dcdcd5;--card:#fff;--acc:#1f5fbf;--ok:#2a7a3b;--warn:#a05a00;--bad:#b3261e;--code:#f0f0ea}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171716;--fg:#e8e8e3;--mut:#9a9a92;--line:#34342f;--card:#1f1f1d;--acc:#7aa7f0;--ok:#6cc47f;--warn:#e0a24f;--bad:#f08a82;--code:#26261f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+a{color:var(--acc)}header{border-bottom:1px solid var(--line);background:var(--card)}
+nav{max-width:1100px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+nav b{margin-right:8px}nav a{text-decoration:none;color:var(--mut);padding:2px 0}nav a.on{color:var(--fg);border-bottom:2px solid var(--acc)}
+main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0 12px}h2{font-size:17px;margin:22px 0 8px}h3,h4,h5,h6{font-size:15px;margin:16px 0 6px}
+.sub{color:var(--mut);margin:0 0 12px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.card .n{font-size:24px;font-weight:600}.card .l{color:var(--mut);font-size:13px}
+.scroll{overflow-x:auto;margin:8px 0}table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line)}
+th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mut);white-space:nowrap}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}td{overflow-wrap:break-word}code{overflow-wrap:anywhere}td:has(code){min-width:7em}pre{background:var(--code);padding:10px;overflow-x:auto;border-radius:6px}pre code{padding:0}
+.pill{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+.note{border-left:3px solid var(--warn);background:var(--card);padding:8px 12px;margin:8px 0}.note.bad{border-color:var(--bad)}.note.ok{border-color:var(--ok)}
+form.f{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}form.f input,form.f select,form.f button{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+.d{white-space:nowrap}a.row{color:inherit;text-decoration:none}a.row:hover{text-decoration:underline;color:var(--acc)}.clear{align-self:center;font-size:13px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0}.kv dt{color:var(--mut)}.kv dd{margin:0}.mut{color:var(--mut)}.bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle}footer{max-width:1100px;margin:24px auto;padding:0 16px;color:var(--mut);font-size:13px}
+blockquote{margin:8px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mut)}.empty{color:var(--mut);padding:16px 0}
+@media (max-width:600px){main{padding:12px}th,td{padding:5px 6px}
+.stack thead{display:none}.stack,.stack tbody,.stack tr,.stack td{display:block;width:100%}.stack tr{padding:8px 4px;border-bottom:1px solid var(--line)}
+.stack td{border:0;padding:1px 4px}.stack td:nth-child(1),.stack td:nth-child(2){display:inline-block;width:auto;color:var(--mut);font-size:13px}.stack td:nth-child(4){color:var(--mut);font-size:13px}}
+</style></head><body><header><nav><b>csvpeek</b><a href="index.html">Overview</a><a href="log.html">LOG</a><a href="queue.html">Queue</a><a href="tasks.html">Tasks</a><a href="usage.html">Usage</a><a href="docs.html" class=on>Docs</a></nav></header><main><h1>USAGE.md</h1><h2>csvpeek</h2>
+<p>Install with <code>python3 -m pip install .</code>, then run <code>csvpeek file.csv</code>. Without installing, use <code>python3 -m csvpeek file.csv</code> from this directory. Python 3.9 or newer is required; there are no runtime dependencies.</p>
+<p>The output gives the data row count, column count, ragged row count, and each column&#x27;s inferred type, null count, and three most frequent non-null values. Frequency ties sort alphabetically by the trimmed text value.</p>
+<pre><code>$ csvpeek tests/fixtures/clean.csv
+Rows: 3
+Columns: 4
+Ragged rows: 0
+
+Column | Type | Nulls | Top values (count)
+name | string | 0 | &quot;Ada&quot;: 2, &quot;Lin&quot;: 1
+age | integer | 0 | &quot;36&quot;: 2, &quot;28&quot;: 1
+score | float | 0 | &quot;9.5&quot;: 2, &quot;8.0&quot;: 1
+active | boolean | 0 | &quot;true&quot;: 2, &quot;false&quot;: 1</code></pre>
+<p>Input is comma-delimited UTF-8, optionally with a byte-order mark. The first nonblank record is the header; subsequent nonblank records are data. Quoted commas and multiline cells follow CSV quoting rules. Empty files have zero rows and columns; header-only columns have type <code>null</code>. Duplicate and empty header names remain separate columns in their original order.</p>
+<p>Values are trimmed. Empty cells and case-insensitive <code>NA</code>, <code>N/A</code>, <code>null</code>, <code>none</code>, and <code>nan</code> count as null and do not affect type inference or top values. Types are <code>boolean</code> (true/false), <code>integer</code>, <code>float</code> (finite numbers, including scientific notation), <code>string</code>, <code>mixed</code>, or <code>null</code>. Integers and floats combine as <code>float</code>; other combinations produce <code>mixed</code>. Counts preserve text spellings, so <code>1</code>, <code>1.0</code>, and <code>01</code> remain distinct top values.</p>
+<p>Short records are padded with nulls. Extra fields are retained in generated <code>extra_1</code>, <code>extra_2</code>, etc. columns, skipping names already present in the header. Earlier rows receive nulls for new columns. A ragged record has a different field count from the original header. Missing files, invalid UTF-8, and malformed quoting produce a brief stderr error and exit status 1; usage errors return 2.</p>
+<p>Records are processed in one pass, retaining counts per distinct value. Memory therefore grows with the number of unique values. This tool does not sniff delimiters, parse dates, or enforce a fixed schema.</p>
+<p>Run tests with <code>python3 -m unittest discover -s tests -v</code>. The three fixtures cover clean data, a BOM with mixed types and ragged rows, and an empty file.</p></main><footer>Read-only view of <code>csvpeek</code>, exported 2026-12-10 00:07Z. Counts only; no session content is shown.</footer></body></html>

@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RELEASE_NOTES.md - csvpeek</title><style>
+:root{--bg:#fafaf8;--fg:#1d1d1b;--mut:#6b6b66;--line:#dcdcd5;--card:#fff;--acc:#1f5fbf;--ok:#2a7a3b;--warn:#a05a00;--bad:#b3261e;--code:#f0f0ea}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171716;--fg:#e8e8e3;--mut:#9a9a92;--line:#34342f;--card:#1f1f1d;--acc:#7aa7f0;--ok:#6cc47f;--warn:#e0a24f;--bad:#f08a82;--code:#26261f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+a{color:var(--acc)}header{border-bottom:1px solid var(--line);background:var(--card)}
+nav{max-width:1100px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+nav b{margin-right:8px}nav a{text-decoration:none;color:var(--mut);padding:2px 0}nav a.on{color:var(--fg);border-bottom:2px solid var(--acc)}
+main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0 12px}h2{font-size:17px;margin:22px 0 8px}h3,h4,h5,h6{font-size:15px;margin:16px 0 6px}
+.sub{color:var(--mut);margin:0 0 12px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.card .n{font-size:24px;font-weight:600}.card .l{color:var(--mut);font-size:13px}
+.scroll{overflow-x:auto;margin:8px 0}table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line)}
+th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mut);white-space:nowrap}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{background:var(--code);padding:1px 4px;border-radius:4px;font-size:13px}td{overflow-wrap:break-word}code{overflow-wrap:anywhere}td:has(code){min-width:7em}pre{background:var(--code);padding:10px;overflow-x:auto;border-radius:6px}pre code{padding:0}
+.pill{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+.note{border-left:3px solid var(--warn);background:var(--card);padding:8px 12px;margin:8px 0}.note.bad{border-color:var(--bad)}.note.ok{border-color:var(--ok)}
+form.f{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}form.f input,form.f select,form.f button{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+.d{white-space:nowrap}a.row{color:inherit;text-decoration:none}a.row:hover{text-decoration:underline;color:var(--acc)}.clear{align-self:center;font-size:13px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0}.kv dt{color:var(--mut)}.kv dd{margin:0}.mut{color:var(--mut)}.bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle}footer{max-width:1100px;margin:24px auto;padding:0 16px;color:var(--mut);font-size:13px}
+blockquote{margin:8px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mut)}.empty{color:var(--mut);padding:16px 0}
+@media (max-width:600px){main{padding:12px}th,td{padding:5px 6px}
+.stack thead{display:none}.stack,.stack tbody,.stack tr,.stack td{display:block;width:100%}.stack tr{padding:8px 4px;border-bottom:1px solid var(--line)}
+.stack td{border:0;padding:1px 4px}.stack td:nth-child(1),.stack td:nth-child(2){display:inline-block;width:auto;color:var(--mut);font-size:13px}.stack td:nth-child(4){color:var(--mut);font-size:13px}}
+</style></head><body><header><nav><b>csvpeek</b><a href="index.html">Overview</a><a href="log.html">LOG</a><a href="queue.html">Queue</a><a href="tasks.html">Tasks</a><a href="usage.html">Usage</a><a href="docs.html" class=on>Docs</a></nav></header><main><h1>RELEASE_NOTES.md</h1><h2>Release notes</h2>
+<h3>0.1.0 (unreleased; package version in <code>pyproject.toml</code>)</h3>
+<p>Everything below was built on 2026-12-08. Details are in the task docs under <code>plan/tasks/</code>.</p>
+<h4>Added</h4>
+<ul><li><strong>csvpeek CLI</strong> (<code>2026-12-08-build-csvpeek</code>): reports data rows, columns, ragged-row count, and per-column type (<code>boolean</code>, <code>integer</code>, <code>float</code>, <code>string</code>, <code>mixed</code>, <code>null</code>), null count and top three values. Installable entry point, no runtime dependencies. Verified by 18 tests, three fixtures (clean; BOM with mixed types and ragged rows; empty) and an installed-CLI run from outside the repository.</li><li><strong><code>--format json</code></strong> (<code>2026-12-08-json-output</code>): <code>rows</code>, <code>column_count</code>, <code>ragged_rows</code> and an ordered <code>columns</code> array of <code>name</code>, <code>type</code>, <code>nulls</code>, <code>top_values</code>. An array is used so duplicate headers are preserved. <code>--format text</code> is the explicit default; default output is byte-for-byte unchanged. Tests grew to 25.</li></ul>
+<h4>Changed</h4>
+<ul><li><strong>Input hardening</strong> (<code>2026-12-08-robust-input</code>):</li><li>Fields larger than the csv module&#x27;s 128 KiB default limit are now accepted (the limit is raised only while parsing, then restored).</li><li>UTF-16 files get a clear &quot;convert it to UTF-8 first&quot; error instead of a raw decode error.</li><li>Ragged rows, BOM and empty files already worked; tests now cover BOM-only, blank-only and BOM with CRLF input. Tests grew to 29.</li></ul>
+<h4>Behavior to know</h4>
+<ul><li>Parsing stays strict: unterminated or bad quoting is an error, not a guess.</li><li>Counts keep original trimmed spellings, so <code>1</code>, <code>1.0</code> and <code>01</code> stay distinct.</li><li>Memory grows with the number of distinct values (single pass, per-value counts).</li><li>No delimiter sniffing, date parsing or fixed schemas.</li></ul></main><footer>Read-only view of <code>csvpeek</code>, exported 2026-12-10 00:07Z. Counts only; no session content is shown.</footer></body></html>
