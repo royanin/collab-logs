@@ -4,6 +4,8 @@ You will build a small data pipeline with a coding agent, in three steps, with t
 
 It takes about 30 minutes and uses your own Claude Code or Codex usage (a few minutes per step). Everything happens in a new folder, away from this repository.
 
+**To see a finished run first,** with the viewer after each step: <https://royanin.github.io/collab-logs/a/>. It is a real run of Claude (Haiku); yours will differ in wording and numbers.
+
 ## 1. Make the starting project
 
 `COLLAB_KIT` is wherever you cloned collab-logs.
@@ -81,5 +83,6 @@ The viewer shows the LOG, the queue, a page per task document, and the usage by 
 ## 6. Try it with Codex, or see a finished run
 
 - **Codex.** Use the same prompts in `codex`. In an interactive Codex session the agent has committed for itself. If yours says it cannot write to `.git`, commit it yourself; the LOG row still names Codex.
-- **A scripted reference.** To browse a finished project without running an agent, `python3 $COLLAB_KIT/demos/make_demo.py a --out ~/bike-share-reference`, then `cd` there and run `python3 collab/view.py --open`. A scripted demo has synthetic usage, and no agent ran.
+- **A finished run.** <https://royanin.github.io/collab-logs/a/> steps through a real run, with the viewer as it looked after each step.
+- **A scripted reference.** To browse a finished project on your own machine without running an agent, `python3 $COLLAB_KIT/demos/make_demo.py a --out ~/bike-share-reference`, then `cd` there and run `python3 collab/view.py --open`. A scripted demo has synthetic usage, and no agent ran.
 - **Start again.** Delete the folder and repeat step 1.

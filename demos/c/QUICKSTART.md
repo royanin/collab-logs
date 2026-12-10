@@ -4,6 +4,8 @@
 
 It takes about an hour and uses your own Claude Code or Codex usage for the agent steps (the harvest and the three plan steps). Everything happens in a new folder, away from this repository.
 
+**To see a finished run first,** with the viewer after each step: <https://royanin.github.io/collab-logs/c/>. It is a real run of Claude (Haiku); yours will differ in wording and numbers.
+
 ## 1. Make the starting project
 
 `COLLAB_KIT` is wherever you cloned collab-logs.
@@ -117,4 +119,4 @@ python3 collab/status.py
 
 The viewer shows the LOG with its three kinds of rows (written by an agent, `harvest`, `backfill`), the task documents, and the usage by task. The overview may say some calls are `unassigned`: those are calls made before a task was started or after it was ended. If the queue looks empty to the viewer, check the format of the queue rows; the viewer reads table rows.
 
-To start again, delete the folder and repeat step 1. To browse a finished project without running an agent: `python3 $COLLAB_KIT/demos/make_demo.py c --out ~/tidy-shop-reference`, then `cd` there and run `python3 collab/view.py --open`. A scripted demo has synthetic usage and no agent ran.
+To start again, delete the folder and repeat step 1. A finished run is at <https://royanin.github.io/collab-logs/c/>. To browse a finished project on your own machine without running an agent: `python3 $COLLAB_KIT/demos/make_demo.py c --out ~/tidy-shop-reference`, then `cd` there and run `python3 collab/view.py --open`. A scripted demo has synthetic usage and no agent ran.

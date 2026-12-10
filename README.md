@@ -60,11 +60,11 @@ Say what you want done in the agent's own words; the instructions the kit adds t
 
 Each quickstart builds a small project in a folder of yours, installs the kit, and gives the prompts to type, with what you should typically see.
 
-| Demo | Shows | Quickstart |
-|---|---|---|
-| A, `bike_share` | A new data pipeline, with two traps in the plan | [`demos/a/QUICKSTART.md`](demos/a/QUICKSTART.md) |
-| C, `tidy_shop` | Adding the kit to a project with 21 commits and its own LOG | [`demos/c/QUICKSTART.md`](demos/c/QUICKSTART.md) |
-| B, `csvpeek` | A small command-line tool, with a handoff between agents | no quickstart yet; see [`demos/README.md`](demos/README.md) |
+| Demo | Shows | Finished run (viewer after each step) | Quickstart |
+|---|---|---|---|
+| A, `bike_share` | A new data pipeline, with two traps in the plan | [royanin.github.io/collab-logs/a/](https://royanin.github.io/collab-logs/a/) | [`demos/a/QUICKSTART.md`](demos/a/QUICKSTART.md) |
+| C, `tidy_shop` | Adding the kit to a project with 21 commits and its own LOG | [royanin.github.io/collab-logs/c/](https://royanin.github.io/collab-logs/c/) | [`demos/c/QUICKSTART.md`](demos/c/QUICKSTART.md) |
+| B, `csvpeek` | A small command-line tool, built by Codex and then Claude | [royanin.github.io/collab-logs/b/](https://royanin.github.io/collab-logs/b/) | none yet; see [`demos/README.md`](demos/README.md) |
 
 ## Repository layout
 
